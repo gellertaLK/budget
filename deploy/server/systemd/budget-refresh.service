@@ -1,0 +1,9 @@
+[Unit]
+Description=Rebuild Budget on fresh base images
+After=docker.service network-online.target
+Wants=network-online.target
+Requires=docker.service
+
+[Service]
+Type=oneshot
+ExecStart=/srv/budget/deploy/server/refresh.sh

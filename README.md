@@ -47,3 +47,64 @@ docker compose exec app npm run test:js
 ```
 
 A `composer lint` és az `npm run check:fix` után a fa tiszta marad.
+
+## Éles szerver (budget.gellerta.cc)
+
+Az alkalmazás ugyanazon a netcup szerveren fut (Debian 13, `37.120.160.252`), mint az Activity: https://budget.gellerta.cc. A szerver fájljai a `deploy/` mappában vannak (`deploy/budget` az alkalmazás képe és compose fájlja, `deploy/server` a szkriptek és a systemd egységek). A sima `http://` címről az nginx átirányít a `https://` címre (a bejelentkezési süti csak https-en működik). A szolgáltatások: `app` (php-fpm), `web` (nginx, `budget-web` aliasszal az `edge` hálózaton), `scheduler` (`php artisan schedule:work`, a bankszinkronokhoz) és `postgres`.
+
+**Belépés a Cloudflare Accessen át:** az oldalt nem lehet közvetlenül elérni, a Cloudflare Access védi.
+
+1. A `gellerta-vps` alagútban a `budget.gellerta.cc` nyilvános útvonala a `http://budget-web:80` címre mutat.
+2. Zero Trust → Access → Applications → önkiszolgáló alkalmazás a `budget.gellerta.cc` címre.
+3. Egyetlen „Allow” szabály a két családtag e-mail-címével (a címek csak a Cloudflare felületén vannak, a repóban nem).
+4. Munkamenet hossza: 1 hónap. Belépési mód: One-time PIN (a Cloudflare e-mailben küld kódot).
+5. „Public path overrides” (belépés nélkül elérhető útvonalak, hogy a telefonra telepített alkalmazás működjön): `/manifest.webmanifest`, `/apple-touch-icon.png`, `/icon-192.png`, `/icon-512.png`, `/favicon.ico`, `/favicon.svg`.
+
+Az Access mögött az alkalmazásnak saját belépése is van (felhasználónév és jelszó): két réteg védi.
+
+**Frissítés:** a `master`-re feltöltött változást a szerver 5 percen belül magától élesíti (`deploy/server/update.sh`, systemd időzítő). Előtte adatbázismentést készít, aztán felépíti és elindítja az új változatot, és megvárja, hogy az állapotellenőrzés rendben legyen (a migrációk lefutottak, az oldal válaszol). A frissítés csak ezután számít késznek. Ha az építés bukik el, a régi változat fut tovább. Ha az indítás (pl. egy migráció), akkor az oldal leáll, a napló hibát mutat, és a szerver 5 percenként újrapróbálja, amíg javítás nem érkezik. Ezért a `master`-be csak ellenőrzött, működő kód kerüljön. Kézi frissítés: `systemctl start budget-update`.
+
+**Biztonsági frissítések:** a szerver rendszerét az unattended-upgrades frissíti. A konténereket vasárnaponként 04:15-kor a `deploy/server/refresh.sh` építi újra friss alapképekből (PHP, nginx, Postgres). Az `edge` (cloudflared) frissítését az Activity heti frissítése végzi.
+
+Hasznos parancsok a szerveren:
+
+```bash
+cd /srv/budget
+journalctl -u budget-update -n 50          # frissítések naplója
+journalctl -u budget-backup -n 20          # mentések naplója
+journalctl -u budget-refresh -n 20         # heti konténerfrissítés naplója
+systemctl list-timers 'budget-*'           # mikor fut legközelebb
+docker compose -f deploy/budget/compose.yml ps
+docker compose -f deploy/budget/compose.yml logs --tail 100 app
+docker compose -f deploy/budget/compose.yml logs --tail 100 scheduler
+```
+
+**Mentések:**
+
+- Minden frissítés előtt: `/srv/backups/budget/pre-deploy/`, az utolsó 5 marad meg.
+- Minden éjjel 03:30-kor: `/srv/backups/budget/nightly/`, 7 napig marad meg. Ugyanez titkosítva a Cloudflare R2 `gellerta-backups` bucketjébe is felkerül a `budget/` előtag alá.
+- Az R2-ben lévő mentések csak az `age` privát kulccsal fejthetők vissza. Ez a jelszókezelőben van, a szerveren nincs.
+
+Visszaállítás a szerveren egy helyi mentésből:
+
+```bash
+cd /srv/budget
+systemctl stop budget-update.timer           # közben ne induljon frissítés
+dc="docker compose -f deploy/budget/compose.yml"
+$dc stop app web scheduler
+$dc exec -T postgres sh -c 'pg_restore -U "$POSTGRES_USER" -d "$POSTGRES_DB" --clean --if-exists --no-owner --no-privileges' < /srv/backups/budget/nightly/<fájl>.dump
+$dc start app web scheduler
+systemctl start budget-update.timer
+```
+
+Visszaállítás az R2-ből:
+
+1. Töltsd le a `.dump.age` fájlt (Cloudflare → R2 → `gellerta-backups` → `budget/`).
+2. Fejtsd vissza a saját gépeden: `age -d -i age-key.txt -o mentes.dump <fájl>.dump.age`.
+3. Másold fel `scp`-vel a szerverre, és állítsd vissza a fenti paranccsal.
+
+**Titkok:** csak a szerveren vannak, 600-as joggal, a Gitben nem.
+
+- `/srv/budget/.env`: APP_KEY és az adatbázis jelszava (később a bankkapcsolat és az értesítések kulcsai is).
+- `/etc/gellerta/backup.env`: az R2-kulcsok (közös az Activityvel).
+- `/srv/edge/.env`: a `gellerta-vps` alagút tokenje (az Activity kezeli).

@@ -1,0 +1,9 @@
+[Unit]
+Description=Run the Budget backup every night at 03:30 (server time, Europe/Budapest)
+
+[Timer]
+OnCalendar=*-*-* 03:30
+Persistent=true
+
+[Install]
+WantedBy=timers.target

@@ -1,0 +1,95 @@
+# Budget on the server: docker compose -f deploy/budget/compose.yml ...
+# Settings and secrets come from /srv/budget/.env (template: deploy/budget/env.example).
+# No published ports: the Cloudflare tunnel (deploy/edge) reaches web as budget-web on the edge network.
+name: budget
+
+x-build: &build
+    context: ../..
+    dockerfile: deploy/budget/Dockerfile
+
+services:
+    app:
+        build:
+            <<: *build
+            target: app
+        image: budget-app:prod
+        restart: unless-stopped
+        env_file: ../../.env
+        # php-fpm starts listening only after the entrypoint's migrations and optimize
+        # succeeded, so a crash-looping app never turns healthy and `up --wait` fails.
+        healthcheck:
+            test:
+                [
+                    'CMD',
+                    'php',
+                    '-r',
+                    'exit(@fsockopen("127.0.0.1", 9000) ? 0 : 1);',
+                ]
+            interval: 30s
+            timeout: 5s
+            retries: 3
+            start_period: 120s
+            start_interval: 2s
+        depends_on:
+            postgres:
+                condition: service_healthy
+
+    web:
+        build:
+            <<: *build
+            target: web
+        image: budget-web:prod
+        restart: unless-stopped
+        depends_on:
+            - app
+        # nginx -> php-fpm -> Laravel: /up answers only when the whole chain works.
+        healthcheck:
+            test:
+                [
+                    'CMD-SHELL',
+                    'wget -q -O /dev/null http://127.0.0.1/up || exit 1',
+                ]
+            interval: 10s
+            timeout: 5s
+            retries: 6
+            start_period: 20s
+        networks:
+            default: {}
+            edge:
+                aliases:
+                    - budget-web
+
+    scheduler:
+        image: budget-app:prod
+        restart: unless-stopped
+        env_file: ../../.env
+        # The entrypoint only migrates/optimizes when started with php-fpm, so this
+        # container just execs the command (as www-data, no root-only work needed).
+        user: www-data
+        command: ['php', 'artisan', 'schedule:work']
+        depends_on:
+            app:
+                condition: service_healthy
+
+    postgres:
+        image: postgres:18-alpine
+        restart: unless-stopped
+        env_file: ../../.env
+        volumes:
+            - pgdata:/var/lib/postgresql
+        healthcheck:
+            test:
+                [
+                    'CMD-SHELL',
+                    'pg_isready -U $${POSTGRES_USER} -d $${POSTGRES_DB}',
+                ]
+            interval: 5s
+            timeout: 5s
+            retries: 10
+
+volumes:
+    pgdata:
+
+networks:
+    edge:
+        external: true

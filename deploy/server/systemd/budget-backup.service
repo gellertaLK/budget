@@ -1,0 +1,9 @@
+[Unit]
+Description=Nightly Budget database backup (local + encrypted off-site)
+After=docker.service network-online.target
+Wants=network-online.target
+Requires=docker.service
+
+[Service]
+Type=oneshot
+ExecStart=/srv/budget/deploy/server/backup.sh nightly

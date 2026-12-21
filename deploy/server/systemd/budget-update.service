@@ -1,0 +1,9 @@
+[Unit]
+Description=Deploy Budget from origin/master when it changed
+After=docker.service network-online.target
+Wants=network-online.target
+Requires=docker.service
+
+[Service]
+Type=oneshot
+ExecStart=/srv/budget/deploy/server/update.sh
