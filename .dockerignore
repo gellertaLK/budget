@@ -1,0 +1,23 @@
+# Build context for the production image (repo root).
+.git
+.github
+.idea
+.vscode
+.superpowers
+.playwright-mcp
+node_modules
+vendor
+public/build
+public/hot
+public/storage
+bootstrap/cache/*.php
+storage/logs/*
+storage/framework/cache/data/*
+storage/framework/sessions/*
+storage/framework/views/*
+storage/inertia-devtools
+backups
+tests
+.env
+.env.*
+*.dump

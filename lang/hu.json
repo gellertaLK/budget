@@ -1,0 +1,13 @@
+{
+    "Forbidden": "Hozzáférés megtagadva",
+    "Not Found": "Nem található",
+    "Page Expired": "A munkamenet lejárt",
+    "Password updated.": "Jelszó frissítve.",
+    "Payment Required": "Fizetés szükséges",
+    "Server Error": "Szerverhiba",
+    "Service Unavailable": "A szolgáltatás nem érhető el",
+    "This action is unauthorized.": "Ehhez nincs jogosultságod.",
+    "Too Many Requests": "Túl sok kérés",
+    "Unauthenticated.": "Nem vagy bejelentkezve.",
+    "Unauthorized": "Nincs jogosultság"
+}
