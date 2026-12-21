@@ -127,7 +127,7 @@ This plan already creates the tables those plans build on (`categories`, `transa
     2. `docker compose up -d --build`, then `docker compose exec app composer install`, then `docker compose exec app php artisan key:generate`, then `docker compose exec app php artisan migrate`.
     3. Expected: `docker compose exec postgres psql -U budget -l` lists `budget` and `budget_testing`.
 - [ ] **Step 4: Fix what the deletions broke.** Run the checks. Fix leftover imports and references, e.g. in `HandleInertiaRequests`, `app.tsx` layout cases, `lang/hu.json` keys (keys may stay), and the tests asserting the game home. `tests/Feature/Auth/AuthenticationTest` still expects a redirect to `home`.
-    Expected: all checks green.
+      Expected: all checks green.
 - [ ] **Step 5: Manual check.**
     1. `docker compose exec app php artisan app:create-admin --name=Fejlesztő --username=dev` (prompts for the password).
     2. Open http://localhost:8081: the login page appears. After login, „Budget – Itt lesz az áttekintés.” shows, and „Felhasználók” is in the nav.
@@ -145,15 +145,15 @@ This plan already creates the tables those plans build on (`categories`, `transa
     - `compose.yml`: `name: budget`; images `budget-app:prod`/`budget-web:prod`; edge alias `budget-web`; the same healthchecks. Add a `scheduler` service:
 
 ```yaml
-    scheduler:
-        image: budget-app:prod
-        restart: unless-stopped
-        env_file: ../../.env
-        user: www-data
-        command: ['php', 'artisan', 'schedule:work']
-        depends_on:
-            app:
-                condition: service_healthy
+scheduler:
+    image: budget-app:prod
+    restart: unless-stopped
+    env_file: ../../.env
+    user: www-data
+    command: ['php', 'artisan', 'schedule:work']
+    depends_on:
+        app:
+            condition: service_healthy
 ```
 
 - Create `deploy/server/` from Activity's `deploy/server/` (without `bootstrap.sh`; the server is already bootstrapped):
@@ -195,7 +195,7 @@ This plan already creates the tables those plans build on (`categories`, `transa
     2. `git remote add origin https://github.com/gellertaLK/budget.git && git push -u origin master` (HTTPS, like Activity's remote; the local machine has no GitHub SSH setup);
     3. `git switch plan-1`.
     4. On the server: `systemctl start budget-update`, then `journalctl -u budget-update -n 50`.
-    Expected: `deployed <sha>`; `docker compose -f deploy/budget/compose.yml ps` shows app and web healthy, scheduler running.
+       Expected: `deployed <sha>`; `docker compose -f deploy/budget/compose.yml ps` shows app and web healthy, scheduler running.
 - [ ] **Step 6: Verify.**
     - `curl -sI http://budget.gellerta.cc/login` → 301 to https.
     - `curl -sI https://budget.gellerta.cc/login` → 302 to `*.cloudflareaccess.com` (Access active).
@@ -286,15 +286,67 @@ public function test_settings_page_shares_the_vapid_public_key(): void      // c
 // push.test.ts
 expect(Array.from(urlBase64ToUint8Array('AQID'))).toEqual([1, 2, 3]);
 expect(Array.from(urlBase64ToUint8Array('-_8'))).toEqual([251, 255]);
-expect(pushSupport({ hasServiceWorker: true, hasPushManager: true, isIos: false, isStandalone: false })).toBe('supported');
-expect(pushSupport({ hasServiceWorker: true, hasPushManager: false, isIos: true, isStandalone: false })).toBe('needs-install');
-expect(pushSupport({ hasServiceWorker: true, hasPushManager: true, isIos: true, isStandalone: true })).toBe('supported');
-expect(pushSupport({ hasServiceWorker: false, hasPushManager: false, isIos: false, isStandalone: false })).toBe('unsupported');
+expect(
+    pushSupport({
+        hasServiceWorker: true,
+        hasPushManager: true,
+        isIos: false,
+        isStandalone: false,
+    }),
+).toBe('supported');
+expect(
+    pushSupport({
+        hasServiceWorker: true,
+        hasPushManager: false,
+        isIos: true,
+        isStandalone: false,
+    }),
+).toBe('needs-install');
+expect(
+    pushSupport({
+        hasServiceWorker: true,
+        hasPushManager: true,
+        isIos: true,
+        isStandalone: true,
+    }),
+).toBe('supported');
+expect(
+    pushSupport({
+        hasServiceWorker: false,
+        hasPushManager: false,
+        isIos: false,
+        isStandalone: false,
+    }),
+).toBe('unsupported');
 // access-recovery.test.ts
-expect(shouldReloadAfterFailedVisit({ online: true, lastReloadAt: null, now: 1000 })).toBe(true);
-expect(shouldReloadAfterFailedVisit({ online: false, lastReloadAt: null, now: 1000 })).toBe(false);
-expect(shouldReloadAfterFailedVisit({ online: true, lastReloadAt: 1000, now: 30_000 })).toBe(false);
-expect(shouldReloadAfterFailedVisit({ online: true, lastReloadAt: 1000, now: 62_000 })).toBe(true);
+expect(
+    shouldReloadAfterFailedVisit({
+        online: true,
+        lastReloadAt: null,
+        now: 1000,
+    }),
+).toBe(true);
+expect(
+    shouldReloadAfterFailedVisit({
+        online: false,
+        lastReloadAt: null,
+        now: 1000,
+    }),
+).toBe(false);
+expect(
+    shouldReloadAfterFailedVisit({
+        online: true,
+        lastReloadAt: 1000,
+        now: 30_000,
+    }),
+).toBe(false);
+expect(
+    shouldReloadAfterFailedVisit({
+        online: true,
+        lastReloadAt: 1000,
+        now: 62_000,
+    }),
+).toBe(true);
 ```
 
 - [ ] **Step 2: Run them to verify they fail.**
@@ -314,8 +366,9 @@ expect(shouldReloadAfterFailedVisit({ online: true, lastReloadAt: 1000, now: 62_
     - `budget.gellerta.cc/favicon.svg`
 
     Everything else stays behind the main application. Record the same list, and the „Public path overrides” mechanism, in the README Access section. If a new public static file is ever needed, the owner adds its exact path there.
+
 - [ ] **Step 7: [deploy]** After the owner's OK: merge `plan-1` → `master`, push, wait for `deployed <sha>`.
-    Verify: `curl -s -o /dev/null -w '%{http_code}' https://budget.gellerta.cc/manifest.webmanifest` → 200; `/login` → 302 to Access.
+      Verify: `curl -s -o /dev/null -w '%{http_code}' https://budget.gellerta.cc/manifest.webmanifest` → 200; `/login` → 302 to Access.
 - [ ] **Step 8: Device test with the owner.** Go through it step by step in the conversation, and record each result in the ledger.
     - **iPhone (owner):**
         1. In Safari, open `https://budget.gellerta.cc`, sign in to Access and then to the app.
@@ -876,13 +929,13 @@ Spec: „Bankkapcsolat — Előkészítés a vezérlőpulton”, „Titkok”.
 - Modify `deploy/budget/compose.yml`: on `app` and `scheduler`, add the key mount (long syntax, so a missing file fails loudly instead of creating a directory):
 
 ```yaml
-        volumes:
-            - type: bind
-              source: /etc/gellerta/budget-enablebanking.pem
-              target: /run/secrets/enablebanking.pem
-              read_only: true
-              bind:
-                  create_host_path: false
+volumes:
+    - type: bind
+      source: /etc/gellerta/budget-enablebanking.pem
+      target: /run/secrets/enablebanking.pem
+      read_only: true
+      bind:
+          create_host_path: false
 ```
 
 - Modify `deploy/budget/env.example`: `ENABLE_BANKING_KEY_PATH=/run/secrets/enablebanking.pem`, `ENABLE_BANKING_APP_ID=`.
