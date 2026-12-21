@@ -1,4 +1,4 @@
-# Pénz – családi költéskövető – terv
+# Budget – családi költéskövető – terv
 
 Dátum: 2026-12-21 · Állapot: jóváhagyva (2026-12-21)
 
@@ -88,16 +88,16 @@ Ma ez sehol nincs egyben: a költések öt számlán, négy bankban oszlanak meg
 ### Projekt és üzemeltetés (saját döntés)
 
 - **Név, cím, repó:**
-    - az app neve „Pénz”;
-    - külön privát repó: `gellertaLK/penz`, helyben `F:\myProjects\Penz`;
-    - cím: `penz.gellerta.cc`.
+    - az app neve „Budget”;
+    - külön privát repó: `gellertaLK/budget`, helyben `F:\myProjects\Penz`;
+    - cím: `budget.gellerta.cc`.
     - A megrendelő bármelyiket átnevezheti.
-- **Telepítés:** ugyanarra a szerverre, saját compose-projektként (`penz`), a `/srv/penz` mappába, csak olvasásra jogosult deploy key-jel.
-    - A webes konténer az `edge` hálózatra csatlakozik, `penz-web` aliasszal.
-    - Az alagút új útvonala: `penz.gellerta.cc` → `http://penz-web:80`.
+- **Telepítés:** ugyanarra a szerverre, saját compose-projektként (`budget`), a `/srv/budget` mappába, csak olvasásra jogosult deploy key-jel.
+    - A webes konténer az `edge` hálózatra csatlakozik, `budget-web` aliasszal.
+    - Az alagút új útvonala: `budget.gellerta.cc` → `http://budget-web:80`.
 - **Az Activity mintáját követi:**
     - frissítés 5 percenként a `master`-ről, egészség-ellenőrzésre várva;
-    - éjszakai titkosított mentés az R2-be, `penz/` előtaggal, ugyanazzal az age-kulccsal;
+    - éjszakai titkosított mentés az R2-be, `budget/` előtaggal, ugyanazzal az age-kulccsal;
     - vasárnapi képfrissítés;
     - http → https átirányítás, Secure süti.
 - **A szerver szkriptjei:** az Activity szkriptjeit le lehet másolni, vagy közössé lehet tenni. Ez a builder döntése, de az Activity működése nem változhat.
@@ -160,7 +160,7 @@ Ma ez sehol nincs egyben: a költések öt számlán, négy bankban oszlanak meg
 
 - **Előkészítés a vezérlőpulton**, egyszer, a megrendelővel:
     - éles alkalmazás „restricted” módban;
-    - visszatérési cím: `https://penz.gellerta.cc/bank/callback` (a pontos útvonal a builderé);
+    - visszatérési cím: `https://budget.gellerta.cc/bank/callback` (a pontos útvonal a builderé);
     - mind az öt számla bekötése. A tag a saját bankjaiba maga lép be.
 - **Bekötés az appban:**
     - Egy felhasználó a „Bankjaim” oldalon elindítja a bekötést. Kiválasztja a bankot, a bank oldalán belép, majd visszatér.

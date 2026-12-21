@@ -1,8 +1,8 @@
-# Pénz – Plan 1: Foundation and Bank Sync
+# Budget – Plan 1: Foundation and Bank Sync
 
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
-**Goal:** Pénz runs live at `penz.gellerta.cc` behind Cloudflare Access, with working push notifications on both phones. All five bank accounts are linked through Enable Banking and synced twice a day. Own-account transfers are recognised. Both users see a transaction list that honours hiding and the 24-hour delay. Bank consent and sync problems raise notifications.
+**Goal:** Budget runs live at `budget.gellerta.cc` behind Cloudflare Access, with working push notifications on both phones. All five bank accounts are linked through Enable Banking and synced twice a day. Own-account transfers are recognised. Both users see a transaction list that honours hiding and the 24-hour delay. Bank consent and sync problems raise notifications.
 
 **Architecture:** This is a new Laravel app in its own repo. It is bootstrapped from the Activity repo's foundation: Docker dev setup, username login, Hungarian locale, user admin and the deploy scripts. The game code is stripped out.
 
@@ -24,6 +24,7 @@ This plan already creates the tables those plans build on (`categories`, `transa
 
 ## Global Constraints
 
+- **Name:** the app is „Budget” (owner decision 2026-12-21, replacing „Pénz”). Technical names use `budget`: repo `gellertaLK/budget`, `budget.gellerta.cc`, compose project `budget`, `/srv/budget`, artisan commands `budget:*`. The local folder stays `F:\myProjects\Penz`, and the spec and plan file names keep `penz`.
 - **Paths and ports:**
     - The repo is `F:\myProjects\Penz` (its own git repo).
     - The reference repo `F:\myProjects\Activity` is read-only for this plan. Never modify it.
@@ -40,7 +41,7 @@ This plan already creates the tables those plans build on (`categories`, `transa
     - Trailer: `Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>`.
     - Repo-local git identity `gellerta <g3ll3rt@gmail.com>` (already set).
 - **Tests:**
-    - They run on Postgres database `penz_testing`, never SQLite.
+    - They run on Postgres database `budget_testing`, never SQLite.
     - Outside HTTP is always faked (`Http::fake`, `Notification::fake`).
 - **Real bank data:**
     - It never enters the repo, tests, fixtures, logs or Claude's context.
@@ -94,17 +95,17 @@ This plan already creates the tables those plans build on (`categories`, `transa
     - `docs/superpowers/plans/2026-12-17-activity-v1.md`, `docs/superpowers/plans/2026-12-21-own-server.md`, `docs/superpowers/specs/2026-12-17-activity-v1-design.md`, `docs/superpowers/specs/2026-12-21-own-server-design.md`
     - `deploy/` (Task 2 recreates its own), `docker-compose.phone.yml`, `scripts/{phone,dev}.ps1`, `.github/`
 - Modify:
-    - `docker-compose.yml`: `name: penz`, image `penz-php:dev`, web `${APP_PORT:-8081}:80`, vite `5175:5175`, Postgres `127.0.0.1:${DB_FORWARD_PORT:-5434}:5432`, DB defaults `penz`. Remove the `tunnel` and `tunnel-named` services.
-    - `docker/postgres/init/01-testing-db.sql`: `CREATE DATABASE penz_testing;`.
-    - `phpunit.xml`: `DB_DATABASE=penz_testing`.
+    - `docker-compose.yml`: `name: budget`, image `budget-php:dev`, web `${APP_PORT:-8081}:80`, vite `5175:5175`, Postgres `127.0.0.1:${DB_FORWARD_PORT:-5434}:5432`, DB defaults `budget`. Remove the `tunnel` and `tunnel-named` services.
+    - `docker/postgres/init/01-testing-db.sql`: `CREATE DATABASE budget_testing;`.
+    - `phpunit.xml`: `DB_DATABASE=budget_testing`.
     - `vite.config.ts`: `server.port: 5175`, plus the matching hmr port if set.
-    - `.env.example`: `APP_NAME=Pénz`, `APP_URL=http://localhost:8081`, `APP_PORT=8081`, `DB_DATABASE/DB_USERNAME=penz`, `DB_FORWARD_PORT=5434`. Delete the `CLOUDFLARE_TUNNEL_TOKEN`, `PHONE_URL`, `VPS_TUNNEL_TOKEN` and `R2_*` lines.
+    - `.env.example`: `APP_NAME=Budget`, `APP_URL=http://localhost:8081`, `APP_PORT=8081`, `DB_DATABASE/DB_USERNAME=budget`, `DB_FORWARD_PORT=5434`. Delete the `CLOUDFLARE_TUNNEL_TOKEN`, `PHONE_URL`, `VPS_TUNNEL_TOKEN` and `R2_*` lines.
     - `routes/web.php`: inside `auth`, only `Route::inertia('/', 'home')->name('home')`.
     - `routes/admin.php`: only the `users.*` routes.
-    - `resources/js/pages/home.tsx` (create): heading „Pénz”, text „Itt lesz az áttekintés.”.
+    - `resources/js/pages/home.tsx` (create): heading „Budget”, text „Itt lesz az áttekintés.”.
     - Navigation (`resources/js/components/app-sidebar.tsx` / `app-header.tsx`, whichever Activity uses): entries „Kezdőlap” (`home`) and, for admins, „Felhasználók” (`admin.users.index`). Remove the game, words and settings entries.
-    - `scripts/db-backup.ps1`, `scripts/db-restore.ps1`: activity → penz.
-    - `README.md`: rewrite as a short Hungarian dev guide. Cover what Pénz is (one line, link to the spec), starting with `docker compose up -d`, the first-time setup commands, creating the admin with `app:create-admin`, the ports, and running the checks.
+    - `scripts/db-backup.ps1`, `scripts/db-restore.ps1`: activity → budget.
+    - `README.md`: rewrite as a short Hungarian dev guide. Cover what Budget is (one line, link to the spec), starting with `docker compose up -d`, the first-time setup commands, creating the admin with `app:create-admin`, the ports, and running the checks.
     - Any remaining `activity`/`Activity` string outside `vendor/` and `node_modules/`: `grep -rniI activity --exclude-dir={vendor,node_modules,.git} .` must print nothing.
 
 **Interfaces:**
@@ -124,28 +125,28 @@ This plan already creates the tables those plans build on (`categories`, `transa
 - [ ] **Step 3: First start.**
     1. `cp .env.example .env`.
     2. `docker compose up -d --build`, then `docker compose exec app composer install`, then `docker compose exec app php artisan key:generate`, then `docker compose exec app php artisan migrate`.
-    3. Expected: `docker compose exec postgres psql -U penz -l` lists `penz` and `penz_testing`.
+    3. Expected: `docker compose exec postgres psql -U budget -l` lists `budget` and `budget_testing`.
 - [ ] **Step 4: Fix what the deletions broke.** Run the checks. Fix leftover imports and references, e.g. in `HandleInertiaRequests`, `app.tsx` layout cases, `lang/hu.json` keys (keys may stay), and the tests asserting the game home. `tests/Feature/Auth/AuthenticationTest` still expects a redirect to `home`.
     Expected: all checks green.
 - [ ] **Step 5: Manual check.**
     1. `docker compose exec app php artisan app:create-admin --name=Fejlesztő --username=dev` (prompts for the password).
-    2. Open http://localhost:8081: the login page appears. After login, „Pénz – Itt lesz az áttekintés.” shows, and „Felhasználók” is in the nav.
-- [ ] **Step 6: Commit** `chore: bootstrap Pénz from the Activity foundation`.
+    2. Open http://localhost:8081: the login page appears. After login, „Budget – Itt lesz az áttekintés.” shows, and „Felhasználók” is in the nav.
+- [ ] **Step 6: Commit** `chore: bootstrap Budget from the Activity foundation`.
 
 ---
 
-### Task 2: Production deploy at penz.gellerta.cc behind Cloudflare Access
+### Task 2: Production deploy at budget.gellerta.cc behind Cloudflare Access
 
 **Files:**
 
-- Create `deploy/penz/` from Activity's `deploy/activity/` with `activity` → `penz` (read them in `F:\myProjects\Activity\deploy\activity\`):
-    - `Dockerfile` (`VITE_APP_NAME=Pénz`), `entrypoint.sh` (installed as `penz-entrypoint`), `php.ini`, `nginx.conf` (keeps the `X-Forwarded-Proto: http` → 301 https redirect);
-    - `env.example`: `APP_NAME=Pénz`, `APP_URL=https://penz.gellerta.cc`, DB/POSTGRES `penz`, `SESSION_SECURE_COOKIE=true`, `QUEUE_CONNECTION=sync`;
-    - `compose.yml`: `name: penz`; images `penz-app:prod`/`penz-web:prod`; edge alias `penz-web`; the same healthchecks. Add a `scheduler` service:
+- Create `deploy/budget/` from Activity's `deploy/activity/` with `activity` → `budget` (read them in `F:\myProjects\Activity\deploy\activity\`):
+    - `Dockerfile` (`VITE_APP_NAME=Budget`), `entrypoint.sh` (installed as `budget-entrypoint`), `php.ini`, `nginx.conf` (keeps the `X-Forwarded-Proto: http` → 301 https redirect);
+    - `env.example`: `APP_NAME=Budget`, `APP_URL=https://budget.gellerta.cc`, DB/POSTGRES `budget`, `SESSION_SECURE_COOKIE=true`, `QUEUE_CONNECTION=sync`;
+    - `compose.yml`: `name: budget`; images `budget-app:prod`/`budget-web:prod`; edge alias `budget-web`; the same healthchecks. Add a `scheduler` service:
 
 ```yaml
     scheduler:
-        image: penz-app:prod
+        image: budget-app:prod
         restart: unless-stopped
         env_file: ../../.env
         user: www-data
@@ -156,54 +157,52 @@ This plan already creates the tables those plans build on (`categories`, `transa
 ```
 
 - Create `deploy/server/` from Activity's `deploy/server/` (without `bootstrap.sh`; the server is already bootstrapped):
-    - `update.sh`: `/srv/penz`, `deploy/penz/compose.yml`, lock `/run/penz-deploy.lock`.
-    - `backup.sh`: `/srv/backups/penz`, R2 key prefix `penz/`, the same `/etc/gellerta/backup.env` and `backup-recipient.txt`.
-    - `refresh.sh`: penz only. No edge part; Activity's refresh already handles edge.
-    - `systemd/penz-update.{service,timer}` (every 5 min), `penz-backup.{service,timer}` (03:30), `penz-refresh.{service,timer}` (Sun 04:15).
+    - `update.sh`: `/srv/budget`, `deploy/budget/compose.yml`, lock `/run/budget-deploy.lock`.
+    - `backup.sh`: `/srv/backups/budget`, R2 key prefix `budget/`, the same `/etc/gellerta/backup.env` and `backup-recipient.txt`.
+    - `refresh.sh`: budget only. No edge part; Activity's refresh already handles edge.
+    - `systemd/budget-update.{service,timer}` (every 5 min), `budget-backup.{service,timer}` (03:30), `budget-refresh.{service,timer}` (Sun 04:15).
 - Modify `.gitignore`: add `/.deployed`, `/.attempted`.
-- Modify `README.md`: add an „Éles szerver (penz.gellerta.cc)” section, modelled on Activity's: update, backups, restore, secrets, useful commands, and the Access setup from Step 3.
+- Modify `README.md`: add an „Éles szerver (budget.gellerta.cc)” section, modelled on Activity's: update, backups, restore, secrets, useful commands, and the Access setup from Step 3.
 
 **Interfaces:**
 
 - Produces:
-    - compose services `app`, `web` (edge alias `penz-web`), `scheduler`, `postgres`;
-    - server paths `/srv/penz`, `/srv/backups/penz/{nightly,pre-deploy}`;
-    - units `penz-update`, `penz-backup`, `penz-refresh`.
+    - compose services `app`, `web` (edge alias `budget-web`), `scheduler`, `postgres`;
+    - server paths `/srv/budget`, `/srv/backups/budget/{nightly,pre-deploy}`;
+    - units `budget-update`, `budget-backup`, `budget-refresh`.
 
 - [ ] **Step 1: Validate locally.**
-    - `docker compose -f deploy/penz/compose.yml config -q`: exit 0. The `edge` network may need to exist: `docker network create edge` locally, removed afterwards.
+    - `docker compose -f deploy/budget/compose.yml config -q`: exit 0. The `edge` network may need to exist: `docker network create edge` locally, removed afterwards.
     - `shellcheck deploy/server/*.sh`: run through `docker run --rm -v "$PWD:/mnt" koalaman/shellcheck:stable`. Expected: clean.
     - Then commit `feat(deploy): production image, compose and server scripts`.
-- [ ] **Step 2: Owner steps (GitHub).** Ask the owner to:
-    1. create the empty private repo `gellertaLK/penz`;
-    2. afterwards, add the deploy key from Step 4 under Settings → Deploy keys (read-only).
-- [ ] **Step 3: Owner steps (Cloudflare).** Ask the owner to:
-    1. Tunnel `gellerta-vps` → Public hostname `penz.gellerta.cc` → `http://penz-web:80`.
-    2. Zero Trust → Access → Applications → Self-hosted `penz.gellerta.cc`:
+- [x] **Step 2: Owner steps (GitHub).** DONE before execution (2026-12-21): the empty private repo `gellertaLK/budget` exists. The deploy key from Step 4.2 is handed to the owner; confirm with them that it is added before Step 4.3.
+- [x] **Step 3: Owner steps (Cloudflare).** DONE before execution (2026-12-21) and verified: `/` → 302 to `restless-wave-f368.cloudflareaccess.com`, `/manifest.webmanifest` → 502 without Access (origin not running yet), `http://` → 301 https. What the owner set up:
+    1. Tunnel `gellerta-vps` → Public hostname `budget.gellerta.cc` → `http://budget-web:80`.
+    2. Zero Trust → Access → Applications → Self-hosted `budget.gellerta.cc`:
         - policy „Allow” for the two e-mail addresses, the owner's and the wife's (the owner types them in the dashboard; they never go into the repo);
         - session duration 30 days;
         - login method: one-time PIN.
 - [ ] **Step 4: Server.** This step uses only the allowed SSH target.
-    1. `install -d -m 700 /srv/backups/penz/nightly /srv/backups/penz/pre-deploy`.
-    2. Create the deploy key: `ssh-keygen -t ed25519 -N '' -f /root/.ssh/penz_deploy`. Print the `.pub`; it is public. Add a `Host github-penz` block (HostName github.com, IdentityFile `/root/.ssh/penz_deploy`).
-    3. After the owner has added the key: `git clone git@github-penz:gellertaLK/penz.git /srv/penz`.
-    4. Write `/srv/penz/.env` from `deploy/penz/env.example` (mode 600):
+    1. `install -d -m 700 /srv/backups/budget/nightly /srv/backups/budget/pre-deploy`.
+    2. DONE before execution: the deploy key `/root/.ssh/github_budget` and the `Host github-budget` block (HostName github.com, IdentityFile `/root/.ssh/github_budget`, IdentitiesOnly yes) exist on the server. Do not recreate them.
+    3. After the owner has added the key: `git clone git@github-budget:gellertaLK/budget.git /srv/budget`.
+    4. Write `/srv/budget/.env` from `deploy/budget/env.example` (mode 600):
         - `APP_KEY=base64:$(openssl rand -base64 32)`;
         - DB and POSTGRES password `$(openssl rand -hex 24)`.
-    5. Install the systemd units and `systemctl enable --now penz-update.timer penz-backup.timer penz-refresh.timer`.
+    5. Install the systemd units and `systemctl enable --now budget-update.timer budget-backup.timer budget-refresh.timer`.
 - [ ] **Step 5: [deploy]** After the owner's OK:
     1. `git switch master && git merge --ff-only plan-1`;
-    2. `git remote add origin git@github.com:gellertaLK/penz.git && git push -u origin master`;
+    2. `git remote add origin https://github.com/gellertaLK/budget.git && git push -u origin master` (HTTPS, like Activity's remote; the local machine has no GitHub SSH setup);
     3. `git switch plan-1`.
-    4. On the server: `systemctl start penz-update`, then `journalctl -u penz-update -n 50`.
-    Expected: `deployed <sha>`; `docker compose -f deploy/penz/compose.yml ps` shows app and web healthy, scheduler running.
+    4. On the server: `systemctl start budget-update`, then `journalctl -u budget-update -n 50`.
+    Expected: `deployed <sha>`; `docker compose -f deploy/budget/compose.yml ps` shows app and web healthy, scheduler running.
 - [ ] **Step 6: Verify.**
-    - `curl -sI http://penz.gellerta.cc/login` → 301 to https.
-    - `curl -sI https://penz.gellerta.cc/login` → 302 to `*.cloudflareaccess.com` (Access active).
-    - The owner creates the admin in their own terminal (the password prompt is theirs): `ssh -t -i ~/.ssh/gellerta_vps root@37.120.160.252 'cd /srv/penz && docker compose -f deploy/penz/compose.yml exec app php artisan app:create-admin --name=<név> --username=<név>'`.
-    - The owner logs in on the phone: Access PIN, then the app login. „Pénz – Itt lesz az áttekintés.” shows.
+    - `curl -sI http://budget.gellerta.cc/login` → 301 to https.
+    - `curl -sI https://budget.gellerta.cc/login` → 302 to `*.cloudflareaccess.com` (Access active).
+    - The owner creates the admin in their own terminal (the password prompt is theirs): `ssh -t -i ~/.ssh/gellerta_vps root@37.120.160.252 'cd /srv/budget && docker compose -f deploy/budget/compose.yml exec app php artisan app:create-admin --name=<név> --username=<név>'`.
+    - The owner logs in on the phone: Access PIN, then the app login. „Budget – Itt lesz az áttekintés.” shows.
     - The owner creates the wife's user (not admin) under „Felhasználók”.
-- [ ] **Step 7: Backup check.** `systemctl start penz-backup`, then `rclone lsf "r2:${R2_BUCKET}/penz/"` (with `/etc/gellerta/backup.env` sourced) lists one `*.dump.age`.
+- [ ] **Step 7: Backup check.** `systemctl start budget-backup`, then `rclone lsf "r2:${R2_BUCKET}/budget/"` (with `/etc/gellerta/backup.env` sourced) lists one `*.dump.age`.
 
 ---
 
@@ -215,8 +214,8 @@ Spec: „Access és a telepített app”. This task is the gate the spec puts fi
 
 - `composer require firebase/php-jwt laravel-notification-channels/webpush:^13.0`. JWT is used in Task 6; installing it now saves one image rebuild. Publish the webpush migration and config.
 - Modify `app/Models/User.php`: `use HasPushSubscriptions`.
-- Modify `.env.example` and `deploy/penz/env.example`: `VAPID_PUBLIC_KEY=`, `VAPID_PRIVATE_KEY=`, `VAPID_SUBJECT=https://penz.gellerta.cc`.
-- Create `app/Notifications/TestPush.php`: channel `WebPushChannel`, title „Pénz”, body „Teszt értesítés – működik.”, data `url: '/'`.
+- Modify `.env.example` and `deploy/budget/env.example`: `VAPID_PUBLIC_KEY=`, `VAPID_PRIVATE_KEY=`, `VAPID_SUBJECT=https://budget.gellerta.cc`.
+- Create `app/Notifications/TestPush.php`: channel `WebPushChannel`, title „Budget”, body „Teszt értesítés – működik.”, data `url: '/'`.
 - Create `app/Http/Controllers/Settings/NotificationController.php`:
     - `edit()` renders `settings/notifications`;
     - `subscribe(PushSubscriptionRequest)` calls `$user->updatePushSubscription($endpoint, $p256dh, $auth, $contentEncoding)`;
@@ -231,7 +230,7 @@ Spec: „Access és a telepített app”. This task is the gate the spec puts fi
 - Modify `HandleInertiaRequests::share`: `vapidPublicKey => config('webpush.vapid.public_key')`.
 - Create `public/sw.js`: `push` event → `showNotification(title, { body, icon: '/icon-192.png', data: { url } })`; `notificationclick` → focus an open client or `clients.openWindow(url)`. **No `fetch` listener**, with a comment explaining why (it would swallow the Access login redirect).
 - Replace the PWA assets:
-    - `public/manifest.webmanifest`: `name`/`short_name` „Pénz”, `start_url: "/"`, `display: "standalone"`, `theme_color` and `background_color` matching the app;
+    - `public/manifest.webmanifest`: `name`/`short_name` „Budget”, `start_url: "/"`, `display: "standalone"`, `theme_color` and `background_color` matching the app;
     - `public/{icon-192.png,icon-512.png,apple-touch-icon.png (180),favicon.svg,favicon.ico}`: a simple „Ft” mark, made from an SVG with any tool.
     - `resources/views/app.blade.php`: `<link rel="manifest" href="/manifest.webmanifest" crossorigin="use-credentials">`, apple-touch-icon, `apple-mobile-web-app-capable`.
 - Create `resources/js/lib/push.ts`:
@@ -304,22 +303,22 @@ expect(shouldReloadAfterFailedVisit({ online: true, lastReloadAt: 1000, now: 62_
 - [ ] **Step 3: Implement** the Files list. Dev VAPID keys: `docker compose exec app php artisan webpush:vapid`, which writes `.env`.
 - [ ] **Step 4: Run the checks.** Expected: green. Commit `feat: installable app with web push and Access-safe reloads`.
 - [ ] **Step 5: Server keys.**
-    - On the server, generate the VAPID pair without printing it, e.g. `docker compose -f deploy/penz/compose.yml run --rm --no-deps app php artisan webpush:vapid --show`, piped straight into `/srv/penz/.env`. The builder picks the exact command; the private key is never shown.
-    - Check that the `.env` has both keys: `grep -c '^VAPID_P' /srv/penz/.env` → 2.
-- [ ] **Step 6: Owner step (Cloudflare bypass).** Zero Trust → Access → add a Self-hosted application per exact path, with policy action **Bypass**, Everyone:
-    - `penz.gellerta.cc/manifest.webmanifest`
-    - `penz.gellerta.cc/apple-touch-icon.png`
-    - `penz.gellerta.cc/icon-192.png`
-    - `penz.gellerta.cc/icon-512.png`
-    - `penz.gellerta.cc/favicon.ico`
-    - `penz.gellerta.cc/favicon.svg`
+    - On the server, generate the VAPID pair without printing it, e.g. `docker compose -f deploy/budget/compose.yml run --rm --no-deps app php artisan webpush:vapid --show`, piped straight into `/srv/budget/.env`. The builder picks the exact command; the private key is never shown.
+    - Check that the `.env` has both keys: `grep -c '^VAPID_P' /srv/budget/.env` → 2.
+- [x] **Step 6: Owner step (Cloudflare bypass).** DONE before execution (2026-12-21), with a simpler mechanism than separate Bypass apps: the main Access application's **Public path overrides** (Destinations → Manage public paths), which skip Access for these exact paths. Verified: `/manifest.webmanifest` reaches the origin without an Access redirect. The paths:
+    - `budget.gellerta.cc/manifest.webmanifest`
+    - `budget.gellerta.cc/apple-touch-icon.png`
+    - `budget.gellerta.cc/icon-192.png`
+    - `budget.gellerta.cc/icon-512.png`
+    - `budget.gellerta.cc/favicon.ico`
+    - `budget.gellerta.cc/favicon.svg`
 
-    Everything else stays behind the main application. Record the same list in the README Access section.
+    Everything else stays behind the main application. Record the same list, and the „Public path overrides” mechanism, in the README Access section. If a new public static file is ever needed, the owner adds its exact path there.
 - [ ] **Step 7: [deploy]** After the owner's OK: merge `plan-1` → `master`, push, wait for `deployed <sha>`.
-    Verify: `curl -s -o /dev/null -w '%{http_code}' https://penz.gellerta.cc/manifest.webmanifest` → 200; `/login` → 302 to Access.
+    Verify: `curl -s -o /dev/null -w '%{http_code}' https://budget.gellerta.cc/manifest.webmanifest` → 200; `/login` → 302 to Access.
 - [ ] **Step 8: Device test with the owner.** Go through it step by step in the conversation, and record each result in the ledger.
     - **iPhone (owner):**
-        1. In Safari, open `https://penz.gellerta.cc`, sign in to Access and then to the app.
+        1. In Safari, open `https://budget.gellerta.cc`, sign in to Access and then to the app.
         2. Add to Home Screen, then open the app from the icon. Is it full screen, and does sign-in work (Access + app)?
         3. Settings → Értesítések → Bekapcsolás, then „Teszt értesítés”. Does the notification arrive (also with the app closed)?
         4. Access expiry: the owner revokes their session in Zero Trust (My Team → Users → Revoke session) and reopens the app from the icon. Does the Access login page appear, and does the app work again after signing in?
@@ -353,7 +352,7 @@ Spec: „Ha ez nem megy: az Access lekerül…”.
 
 - [ ] **Step 1:** Write the three tests and watch them fail.
 - [ ] **Step 2:** Implement, run the checks, then commit `feat: require two-factor login`.
-- [ ] **Step 3:** **[deploy]** after the owner's OK. Then ask the owner to delete the Access applications for `penz.gellerta.cc`, the bypass ones too.
+- [ ] **Step 3:** **[deploy]** after the owner's OK. Then ask the owner to delete the Access applications for `budget.gellerta.cc`, the bypass ones too.
 - [ ] **Step 4:** The owner and the wife set up 2FA. Repeat the Task 3 iPhone steps 2–3 and the Pixel test. Record the result in the ledger.
 
 ---
@@ -381,13 +380,13 @@ Spec: „Elrejtés”, „Tételek, kategóriák, »kire ment«”.
 - Create models with factories:
     - `BankConnection`, `Account`, `Category`, `Transaction`, `TransactionPart`, `ExchangeRate`;
     - factory states `Account::hidden()`, `TransactionPart::hidden()`, `Transaction::forAccount()`.
-- Create `database/seeders/CategorySeeder.php`, called from `DatabaseSeeder` and from a migration-safe command `penz:seed-categories`. The command is idempotent by name+parent and runs in the prod entrypoint after `migrate`. The list comes from the spec. Defaults: shared for Élelmiszer, Étterem…, Rezsi, Lakhatás, Háztartási cikk, Lakberendezés…, Autó, közlekedés, Gyerek, Utazás, Adósságrendezés; payer for Ruházat, Egészség…, Szórakozás…, Ajándék, Készpénzfelvétel, Egyéb. Subcategories inherit the parent's default.
+- Create `database/seeders/CategorySeeder.php`, called from `DatabaseSeeder` and from a migration-safe command `budget:seed-categories`. The command is idempotent by name+parent and runs in the prod entrypoint after `migrate`. The list comes from the spec. Defaults: shared for Élelmiszer, Étterem…, Rezsi, Lakhatás, Háztartási cikk, Lakberendezés…, Autó, közlekedés, Gyerek, Utazás, Adósságrendezés; payer for Ruházat, Egészség…, Szórakozás…, Ajándék, Készpénzfelvétel, Egyéb. Subcategories inherit the parent's default.
     - Rezsi → Áram, Gáz, Víz, Közös költség, Internet és telefon;
     - Lakhatás → Lakáshitel, Lakásbiztosítás;
     - Autó, közlekedés → Üzemanyag, Szerviz, Biztosítás, Autópálya, Parkolás, Bérlet;
     - `Bevétel` (type income, `system_key` `income`);
     - `Átvezetés` (type transfer, `system_key` `transfer`).
-- Modify `deploy/penz/entrypoint.sh`: after `migrate`, run `php artisan penz:seed-categories --no-interaction`.
+- Modify `deploy/budget/entrypoint.sh`: after `migrate`, run `php artisan budget:seed-categories --no-interaction`.
 - Visibility scopes:
     - **`Account::scopeVisibleTo(Builder $q, User $user)`:** an admin sees everything; a member sees `is_hidden = false`.
     - **`Transaction::scopeVisibleTo(Builder $q, User $user)`:** an admin sees everything. A member sees only transactions where:
@@ -677,14 +676,14 @@ Spec: „Lekérés”, „Csak könyvelt tételek”, the 24-hour delay.
     - **On other exceptions:** `consecutive_failures++`, `last_error = errorCode ?? class basename`.
     - Exceptions never escape `syncConnection`.
     - Every failure writes one `Log::warning` line, with the connection id and the error code only.
-- Create `app/Console/Commands/SyncBanksCommand.php`: `penz:sync {--connection=}`. It runs `syncConnection` for every `active` connection, or only the given one. It prints only counts. Task 10 adds the transfer detection after the syncs.
-- Modify `routes/console.php`: `Schedule::command('penz:sync')->twiceDailyAt(6, 18)->timezone('Europe/Budapest')->withoutOverlapping()`.
+- Create `app/Console/Commands/SyncBanksCommand.php`: `budget:sync {--connection=}`. It runs `syncConnection` for every `active` connection, or only the given one. It prints only counts. Task 10 adds the transfer detection after the syncs.
+- Modify `routes/console.php`: `Schedule::command('budget:sync')->twiceDailyAt(6, 18)->timezone('Europe/Budapest')->withoutOverlapping()`.
 - Tests: `tests/Feature/Banking/TransactionIngestorTest.php`, `tests/Feature/Banking/BankSyncTest.php`. Fake `ExchangeRates` returns `'400'` for EUR.
 
 **Interfaces:**
 
 - Consumes: Tasks 5, 6 and 8.
-- Produces: `TransactionIngestor::ingest`, `BankSync::syncConnection`, command `penz:sync`, and the connection fields Task 11 reads (`status`, `consecutive_failures`, `last_error`).
+- Produces: `TransactionIngestor::ingest`, `BankSync::syncConnection`, command `budget:sync`, and the connection fields Task 11 reads (`status`, `consecutive_failures`, `last_error`).
 
 - [ ] **Step 1: Write the failing tests.**
 
@@ -763,7 +762,7 @@ Spec: „Hozzájárulás lejárata”, „Hibás lekérés”, „Hasznos tartal
     - `ConsentExpiringSoon(BankConnection $c, int $days)`: „<bank>: a hozzáférés <days> nap múlva lejár. Kösd be újra a Bankok oldalon.” URL `/banks`.
     - `BankConnectionExpired(BankConnection $c)`: „<bank>: a hozzáférés lejárt, a lekérés szünetel. Kösd be újra.”
     - `BankSyncFailing(BankConnection $c)`: „<bank>: a lekérés háromszor egymás után nem sikerült.”
-- Create `app/Console/Commands/RemindConsentsCommand.php`: `penz:remind-consents`, scheduled daily at 09:00 Europe/Budapest. For each active connection:
+- Create `app/Console/Commands/RemindConsentsCommand.php`: `budget:remind-consents`, scheduled daily at 09:00 Europe/Budapest. For each active connection:
     - `valid_until` at most 10 days away and `reminded_10_at` null → notify the owner and set it;
     - at most 3 days away and `reminded_3_at` null → notify the owner and set it.
 - Modify `BankSync`:
@@ -778,7 +777,7 @@ Spec: „Hozzájárulás lejárata”, „Hibás lekérés”, „Hasznos tartal
 **Interfaces:**
 
 - Consumes: Task 9 (`BankSync`), Task 3 (push channel).
-- Produces: command `penz:remind-consents` and shared prop `bankAlerts`.
+- Produces: command `budget:remind-consents` and shared prop `bankAlerts`.
 
 - [ ] **Step 1: Write the failing tests.**
 
@@ -874,41 +873,41 @@ Spec: „Bankkapcsolat — Előkészítés a vezérlőpulton”, „Titkok”.
 
 **Files:**
 
-- Modify `deploy/penz/compose.yml`: on `app` and `scheduler`, add the key mount (long syntax, so a missing file fails loudly instead of creating a directory):
+- Modify `deploy/budget/compose.yml`: on `app` and `scheduler`, add the key mount (long syntax, so a missing file fails loudly instead of creating a directory):
 
 ```yaml
         volumes:
             - type: bind
-              source: /etc/gellerta/penz-enablebanking.pem
+              source: /etc/gellerta/budget-enablebanking.pem
               target: /run/secrets/enablebanking.pem
               read_only: true
               bind:
                   create_host_path: false
 ```
 
-- Modify `deploy/penz/env.example`: `ENABLE_BANKING_KEY_PATH=/run/secrets/enablebanking.pem`, `ENABLE_BANKING_APP_ID=`.
+- Modify `deploy/budget/env.example`: `ENABLE_BANKING_KEY_PATH=/run/secrets/enablebanking.pem`, `ENABLE_BANKING_APP_ID=`.
 - Modify `README.md`: add a „Bankok bekötése” section covering:
-    - the Control Panel app: production, restricted, redirect URL `https://penz.gellerta.cc/bank/callback`;
-    - where the key lives (`/etc/gellerta/penz-enablebanking.pem`, 640 root:33);
+    - the Control Panel app: production, restricted, redirect URL `https://budget.gellerta.cc/bank/callback`;
+    - where the key lives (`/etc/gellerta/budget-enablebanking.pem`, 640 root:33);
     - linking the accounts in the Control Panel (each spouse logs in to their own bank);
     - re-linking every 90–180 days from the Bankok page;
     - `journalctl`/`docker compose logs scheduler` for the sync;
     - the PSD2 limit of 4 unattended reads per day per account, which the twice-daily schedule stays under.
 
 - [ ] **Step 1: Owner steps (Enable Banking Control Panel).**
-    1. Register a production application in restricted mode, with redirect URL `https://penz.gellerta.cc/bank/callback`, and download its private key.
+    1. Register a production application in restricted mode, with redirect URL `https://budget.gellerta.cc/bank/callback`, and download its private key.
     2. „Activate by linking accounts”: link all five accounts. The wife logs in to OTP and her Revolut herself.
-    3. Copy the key to the server without opening it: `scp -i ~/.ssh/gellerta_vps <key>.pem root@37.120.160.252:/etc/gellerta/penz-enablebanking.pem`. Claude runs this only if the owner names the file path; Claude never reads the key.
+    3. Copy the key to the server without opening it: `scp -i ~/.ssh/gellerta_vps <key>.pem root@37.120.160.252:/etc/gellerta/budget-enablebanking.pem`. Claude runs this only if the owner names the file path; Claude never reads the key.
     4. Tell Claude the application id. It is not secret.
 - [ ] **Step 2: Server.**
-    1. `chown root:33 /etc/gellerta/penz-enablebanking.pem && chmod 640 /etc/gellerta/penz-enablebanking.pem`.
-    2. Add `ENABLE_BANKING_APP_ID` and `ENABLE_BANKING_KEY_PATH` to `/srv/penz/.env`.
+    1. `chown root:33 /etc/gellerta/budget-enablebanking.pem && chmod 640 /etc/gellerta/budget-enablebanking.pem`.
+    2. Add `ENABLE_BANKING_APP_ID` and `ENABLE_BANKING_KEY_PATH` to `/srv/budget/.env`.
 - [ ] **Step 3: Commit, then [deploy]** after the owner's OK: commit `feat(deploy): Enable Banking key and go-live docs`, merge `plan-1` → `master`, push, wait for `deployed <sha>`.
 - [ ] **Step 4: Link in the app.**
     - The owner links CIB, Revolut and UniCredit; the wife links OTP and Revolut, each from their own phone via „Bankok”.
     - Expected: five accounts with „aktív” connections. The owner names the accounts and decides tracking and hiding.
 - [ ] **Step 5: First sync, counts only.**
-    1. On the server: `docker compose -f deploy/penz/compose.yml exec scheduler php artisan penz:sync`.
+    1. On the server: `docker compose -f deploy/budget/compose.yml exec scheduler php artisan budget:sync`.
     2. Then run, via `psql`: `select a.id, count(t.id), min(t.booked_on), max(t.booked_on) from accounts a left join transactions t on t.account_id = a.id group by a.id order by a.id;` and `select count(*) from transaction_parts p join categories c on c.id = p.category_id where c.system_key = 'transfer';`.
     3. Expected: every tracked account has rows, `min(booked_on)` lies about 90 days back, and the transfer count is above 0 (the monthly CIB → UniCredit payment).
     4. Report only these numbers.
