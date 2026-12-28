@@ -6,6 +6,7 @@ use App\Enums\ConnectionStatus;
 use Carbon\CarbonImmutable;
 use Database\Factories\BankConnectionFactory;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
@@ -49,6 +50,18 @@ class BankConnection extends Model
     public function accounts(): HasMany
     {
         return $this->hasMany(Account::class);
+    }
+
+    /**
+     * Admins see every connection, members only their own.
+     *
+     * @param  Builder<BankConnection>  $query
+     */
+    public function scopeVisibleTo(Builder $query, User $user): void
+    {
+        if (! $user->is_admin) {
+            $query->where($query->qualifyColumn('user_id'), $user->id);
+        }
     }
 
     /**

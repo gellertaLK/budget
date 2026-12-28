@@ -23,8 +23,8 @@ class ConsentExpiringSoon extends Notification
         return (new WebPushMessage)
             ->title('Budget')
             ->body($this->days === 0
-                ? "{$this->connection->aspsp_name}: a hozzáférés ma lejár. Kösd be újra a Bankok oldalon."
-                : "{$this->connection->aspsp_name}: a hozzáférés {$this->days} nap múlva lejár. Kösd be újra a Bankok oldalon.")
+                ? "{$this->connection->aspsp_name}: a hozzÃ¡fÃ©rÃ©s ma lejÃ¡r. KÃ¶sd be Ãºjra a Bankok oldalon."
+                : "{$this->connection->aspsp_name}: a hozzÃ¡fÃ©rÃ©s {$this->days} nap mÃºlva lejÃ¡r. KÃ¶sd be Ãºjra a Bankok oldalon.")
             ->data(['url' => '/banks']);
     }
 }

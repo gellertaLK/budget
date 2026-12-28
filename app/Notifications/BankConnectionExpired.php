@@ -22,7 +22,7 @@ class BankConnectionExpired extends Notification
     {
         return (new WebPushMessage)
             ->title('Budget')
-            ->body("{$this->connection->aspsp_name}: a hozzáférés lejárt, a lekérés szünetel. Kösd be újra.")
+            ->body("{$this->connection->aspsp_name}: a hozzÃ¡fÃ©rÃ©s lejÃ¡rt, a lekÃ©rÃ©s szÃ¼netel. KÃ¶sd be Ãºjra.")
             ->data(['url' => '/banks']);
     }
 }

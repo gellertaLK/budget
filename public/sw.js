@@ -37,13 +37,21 @@ self.addEventListener('push', (event) => {
     );
 });
 
-/** Only same-origin paths are followed: a single leading slash, never `//host`. */
+/** Resolves a notification link and keeps it same-origin; anything else becomes `/`. */
 function safeUrl(value) {
-    return typeof value === 'string' &&
-        value.startsWith('/') &&
-        !value.startsWith('//')
-        ? value
-        : '/';
+    if (typeof value !== 'string') {
+        return '/';
+    }
+
+    try {
+        const u = new URL(value, self.location.origin);
+
+        return u.origin === self.location.origin
+            ? u.pathname + u.search + u.hash
+            : '/';
+    } catch {
+        return '/';
+    }
 }
 
 self.addEventListener('notificationclick', (event) => {

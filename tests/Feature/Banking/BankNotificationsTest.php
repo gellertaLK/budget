@@ -267,4 +267,45 @@ class BankNotificationsTest extends TestCase
         $this->assertSame('Europe/Budapest', (string) $event->timezone);
         $this->assertTrue($event->withoutOverlapping);
     }
+
+    /** @return array<string, mixed> */
+    private function pushArray(\Illuminate\Notifications\Notification $n): array
+    {
+        $array = $n->toWebPush($this->member, $n)->toArray();
+        json_encode($array, JSON_THROW_ON_ERROR);
+
+        return $array;
+    }
+
+    public function test_push_texts_are_valid_utf8_and_exact(): void
+    {
+        $c = BankConnection::factory()->create(['user_id' => $this->member->id, 'aspsp_name' => 'CIB Bank']);
+
+        $a = $this->pushArray(new ConsentExpiringSoon($c, 4));
+        $this->assertSame('CIB Bank: a hozzáférés 4 nap múlva lejár. Kösd be újra a Bankok oldalon.', $a['body']);
+        $this->assertSame('Budget', $a['title']);
+        $this->assertSame('/banks', $a['data']['url']);
+
+        $a = $this->pushArray(new ConsentExpiringSoon($c, 0));
+        $this->assertSame('CIB Bank: a hozzáférés ma lejár. Kösd be újra a Bankok oldalon.', $a['body']);
+
+        $a = $this->pushArray(new BankConnectionExpired($c));
+        $this->assertSame('CIB Bank: a hozzáférés lejárt, a lekérés szünetel. Kösd be újra.', $a['body']);
+        $this->assertSame('Budget', $a['title']);
+        $this->assertSame('/banks', $a['data']['url']);
+
+        $a = $this->pushArray(new BankSyncFailing($c));
+        $this->assertSame('CIB Bank: a lekérés háromszor egymás után nem sikerült.', $a['body']);
+        $this->assertSame('Budget', $a['title']);
+        $this->assertSame('/banks', $a['data']['url']);
+    }
+
+    public function test_visible_to_scope_admin_sees_all_member_only_own(): void
+    {
+        $mine = $this->connection($this->member);
+        $theirs = $this->connection($this->admin);
+
+        $this->assertEqualsCanonicalizing([$mine->id, $theirs->id], BankConnection::query()->visibleTo($this->admin)->pluck('id')->all());
+        $this->assertSame([$mine->id], BankConnection::query()->visibleTo($this->member)->pluck('id')->all());
+    }
 }

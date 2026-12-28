@@ -32,6 +32,7 @@ class BankConnectionController extends Controller
             'banks' => array_map(fn ($a) => ['name' => $a->name, 'country' => $a->country], $aspsps ?? []),
             'banksUnavailable' => $aspsps === null,
             'connections' => BankConnection::query()
+                ->visibleTo($user)
                 ->where('user_id', $user->id)
                 ->with(['accounts' => fn ($query) => $query->visibleTo($user)->where('user_id', $user->id)->orderBy('id')])
                 ->orderBy('aspsp_name')->orderBy('id')
@@ -56,6 +57,7 @@ class BankConnectionController extends Controller
 
         if ($user->is_admin) {
             $props['otherConnections'] = BankConnection::query()
+                ->visibleTo($user)
                 ->where('user_id', '!=', $user->id)
                 ->with('user:id,name')
                 ->orderBy('aspsp_name')->orderBy('id')

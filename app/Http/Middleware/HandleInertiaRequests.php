@@ -67,11 +67,8 @@ class HandleInertiaRequests extends Middleware
         $query = BankConnection::query()
             ->with('user:id,name')
             ->where('status', '!=', ConnectionStatus::Revoked)
+            ->visibleTo($user)
             ->orderBy('id');
-
-        if (! $user->is_admin) {
-            $query->where('user_id', $user->id);
-        }
 
         $alerts = [];
 

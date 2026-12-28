@@ -22,7 +22,7 @@ class BankSyncFailing extends Notification
     {
         return (new WebPushMessage)
             ->title('Budget')
-            ->body("{$this->connection->aspsp_name}: a lekérés háromszor egymás után nem sikerült.")
+            ->body("{$this->connection->aspsp_name}: a lekÃ©rÃ©s hÃ¡romszor egymÃ¡s utÃ¡n nem sikerÃ¼lt.")
             ->data(['url' => '/banks']);
     }
 }
