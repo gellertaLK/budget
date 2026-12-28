@@ -97,6 +97,11 @@ class TransactionController extends Controller
     {
         $transaction->parts()->update(['is_hidden' => $request->boolean('hidden')]);
 
+        // A hand decision must outlive the next automatic run: a hiding rule would hide it again.
+        $transaction->parts()
+            ->whereIn('categorized_by', [CategorizedBy::Rule, CategorizedBy::Learned])
+            ->update(['categorized_by' => CategorizedBy::Manual]);
+
         return back();
     }
 

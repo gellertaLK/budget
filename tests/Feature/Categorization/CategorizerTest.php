@@ -355,6 +355,23 @@ class CategorizerTest extends TestCase
         $this->assertFalse($memberPart->is_hidden);
     }
 
+    public function test_unhiding_a_rule_hidden_item_survives_the_next_run(): void
+    {
+        $gift = $this->expense('Ajándék');
+        $this->rule($gift, 'ékszer', ['hides' => true]);
+        $item = $this->item($this->adminAccount, 'Ékszer Bolt');
+        $this->categorize();
+        $this->assertTrue($this->part($item)->is_hidden);
+
+        $this->actingAs($this->admin)->patch(route('transactions.hide', $item), ['hidden' => false])->assertRedirect();
+        $this->categorize();
+
+        $part = $this->part($item);
+        $this->assertFalse($part->is_hidden);
+        $this->assertSame(CategorizedBy::Manual, $part->categorized_by);
+        $this->assertSame($gift->id, $part->category_id);
+    }
+
     public function test_rerun_never_touches_manual_or_transfer_parts(): void
     {
         $food = $this->expense('Élelmiszer');
