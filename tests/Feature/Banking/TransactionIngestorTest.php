@@ -87,6 +87,13 @@ class TransactionIngestorTest extends TestCase
         $this->assertFalse($part->is_hidden);
     }
 
+    public function test_counterparty_key_is_stored(): void
+    {
+        $this->ingestor->ingest($this->account, [$this->item(counterparty: 'LIDL 0123 BUDAPEST')], now()->toImmutable());
+
+        $this->assertSame('LIDL', $this->account->transactions()->sole()->counterparty_key);
+    }
+
     public function test_sign_comes_only_from_the_indicator_even_for_a_signed_amount(): void
     {
         $this->ingestor->ingest($this->account, [

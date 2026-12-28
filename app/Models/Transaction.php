@@ -22,6 +22,7 @@ use Illuminate\Support\Carbon;
  * @property string $currency
  * @property int $amount_huf_minor
  * @property string|null $counterparty_name
+ * @property string|null $counterparty_key Normalized partner key, see CounterpartyKey
  * @property string|null $counterparty_iban
  * @property string|null $description
  * @property string|null $merchant_category_code
@@ -38,7 +39,7 @@ use Illuminate\Support\Carbon;
  */
 #[Fillable([
     'account_id', 'booked_on', 'amount_minor', 'currency', 'amount_huf_minor', 'counterparty_name',
-    'counterparty_iban', 'description', 'merchant_category_code', 'entry_reference', 'dedup_key', 'source',
+    'counterparty_key', 'counterparty_iban', 'description', 'merchant_category_code', 'entry_reference', 'dedup_key', 'source',
     'imported_at', 'visible_to_member_at', 'note', 'transfer_peer_id',
 ])]
 class Transaction extends Model

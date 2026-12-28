@@ -2,6 +2,7 @@
 
 namespace App\Banking;
 
+use App\Categorization\CounterpartyKey;
 use App\Enums\TransactionSource;
 use App\Models\Account;
 use App\Models\Transaction;
@@ -69,6 +70,7 @@ final class TransactionIngestor
                 'currency' => $item->currency,
                 'amount_huf_minor' => (int) Money::roundHalfAwayFromZero(bcmul($amountMinor, $rate, 6)),
                 'counterparty_name' => $item->counterpartyName,
+                'counterparty_key' => CounterpartyKey::from($item->counterpartyName, $item->description),
                 'counterparty_iban' => $iban,
                 'description' => $item->description,
                 'merchant_category_code' => $item->merchantCategoryCode,
