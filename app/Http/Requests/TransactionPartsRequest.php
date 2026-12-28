@@ -46,6 +46,19 @@ class TransactionPartsRequest extends FormRequest
         return $rules;
     }
 
+    /** @return array<string, string> */
+    public function attributes(): array
+    {
+        return [
+            'parts' => 'részek',
+            'parts.*.amount_huf_minor' => 'összeg',
+            'parts.*.category_id' => 'kategória',
+            'parts.*.beneficiary_user_id' => 'kire ment',
+            'parts.*.is_hidden' => 'elrejtés',
+            'note' => 'megjegyzés',
+        ];
+    }
+
     /** @return list<\Closure(Validator): void> */
     public function after(): array
     {
@@ -93,6 +106,14 @@ class TransactionPartsRequest extends FormRequest
     {
         $expected = $this->expectedTotal();
         $amounts = array_map(fn (array $part): int => (int) $part['amount_huf_minor'], array_values((array) $this->input('parts')));
+
+        if ($expected === 0) {
+            if ($amounts !== [0]) {
+                $validator->errors()->add('parts', 'Nulla összegű tétel csak egy részből állhat, nulla összeggel.');
+            }
+
+            return;
+        }
 
         foreach ($amounts as $amount) {
             if ($amount === 0 || ($amount > 0) !== ($expected > 0)) {

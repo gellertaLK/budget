@@ -256,4 +256,34 @@ class TransactionEditTest extends TestCase
             $this->actingAs($this->admin)->patch('/transactions/'.$id.'/hidden', ['hidden' => true])->assertNotFound();
         }
     }
+
+    public function test_zero_amount_transaction_can_be_categorized_but_not_split(): void
+    {
+        $tx = $this->tx($this->admin, [[0, false]]);
+        $category = $this->category();
+        $url = route('transactions.parts.update', $tx);
+        $part = fn (int $amount) => ['amount_huf_minor' => $amount, 'category_id' => $category->id, 'beneficiary_user_id' => null, 'is_hidden' => false];
+        $message = 'Nulla összegű tétel csak egy részből állhat, nulla összeggel.';
+
+        $this->actingAs($this->admin)->put($url, ['parts' => [$part(0), $part(0)]])->assertSessionHasErrors(['parts' => $message]);
+        $this->actingAs($this->admin)->put($url, ['parts' => [$part(-100)]])->assertSessionHasErrors(['parts' => $message]);
+
+        $this->actingAs($this->admin)->put($url, ['parts' => [$part(0)]])->assertSessionHasNoErrors();
+        $saved = $tx->parts()->sole();
+        $this->assertSame($category->id, $saved->category_id);
+        $this->assertSame(CategorizedBy::Manual, $saved->categorized_by);
+    }
+
+    public function test_validation_messages_use_hungarian_field_names(): void
+    {
+        $tx = $this->tx($this->admin, [[-100, false]]);
+
+        $this->actingAs($this->admin)->put(route('transactions.parts.update', $tx), [
+            'parts' => [['amount_huf_minor' => -100, 'category_id' => 999999, 'beneficiary_user_id' => null, 'is_hidden' => false]],
+        ])->assertSessionHasErrors('parts.0.category_id');
+
+        $message = session('errors')->first('parts.0.category_id');
+        $this->assertStringContainsString('kategória', $message);
+        $this->assertStringNotContainsString('category', $message);
+    }
 }
