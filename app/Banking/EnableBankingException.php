@@ -21,6 +21,12 @@ final class EnableBankingException extends RuntimeException
         'WRONG_SESSION_STATUS',
     ];
 
+    /** Error codes after which asking for a shorter history window may succeed. */
+    private const SHORTER_WINDOW_CODES = [
+        'WRONG_TRANSACTIONS_PERIOD',
+        'PAGINATION_LIMIT',
+    ];
+
     public function __construct(
         public readonly int $httpStatus,
         public readonly ?string $errorCode,
@@ -32,5 +38,10 @@ final class EnableBankingException extends RuntimeException
     public function isSessionGone(): bool
     {
         return in_array($this->errorCode, self::SESSION_GONE_CODES, true);
+    }
+
+    public function isShorterWindowRetryable(): bool
+    {
+        return in_array($this->errorCode, self::SHORTER_WINDOW_CODES, true);
     }
 }

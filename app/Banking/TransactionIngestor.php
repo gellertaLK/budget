@@ -43,7 +43,8 @@ final class TransactionIngestor
                 continue;
             }
 
-            $minor = $this->toMinor($item->amount);
+            // The sign comes only from the debit/credit indicator, so a signed amount cannot flip the direction.
+            $minor = $this->toMinor(ltrim(trim($item->amount), '+-'));
             $amountMinor = $item->isDebit ? $this->negate($minor) : $minor;
             $iban = $item->counterpartyIban === null ? null : strtoupper(preg_replace('/\s+/', '', $item->counterpartyIban));
 

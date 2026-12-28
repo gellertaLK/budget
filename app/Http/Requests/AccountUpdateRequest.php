@@ -2,6 +2,7 @@
 
 namespace App\Http\Requests;
 
+use App\Http\Controllers\BankConnectionController;
 use App\Models\Account;
 use Illuminate\Contracts\Validation\ValidationRule;
 use Illuminate\Foundation\Http\FormRequest;
@@ -26,7 +27,7 @@ class AccountUpdateRequest extends FormRequest
     public function rules(): array
     {
         return [
-            'name' => ['required', 'string', 'max:60'],
+            'name' => ['required', 'string', 'max:'.BankConnectionController::ACCOUNT_NAME_MAX],
             'is_tracked' => ['required', 'boolean'],
             'is_hidden' => ['sometimes', 'boolean'],
         ];

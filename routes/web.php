@@ -13,12 +13,12 @@ Route::middleware('auth')->group(function () {
     Route::redirect('/', '/transactions');
 
     Route::get('transactions', [TransactionController::class, 'index'])->name('transactions.index');
-    Route::patch('transactions/{transaction}/hidden', [TransactionController::class, 'hide'])->name('transactions.hide');
+    Route::patch('transactions/{transaction}/hidden', [TransactionController::class, 'hide'])->whereNumber('transaction')->name('transactions.hide');
 
     Route::get('banks', [BankConnectionController::class, 'index'])->name('banks.index');
     Route::post('banks', [BankConnectionController::class, 'store'])->name('banks.store');
     Route::get('bank/callback', [BankConnectionController::class, 'callback'])->name('banks.callback');
-    Route::patch('accounts/{account}', [AccountController::class, 'update'])->name('accounts.update');
+    Route::patch('accounts/{account}', [AccountController::class, 'update'])->whereNumber('account')->name('accounts.update');
 });
 
 require __DIR__.'/settings.php';

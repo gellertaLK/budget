@@ -209,6 +209,80 @@ class TransferDetectorTest extends TestCase
         $this->assertTrue($this->part($debit)->is_hidden);
     }
 
+    private function hideAccount(User $admin, Account $account, bool $hidden = true): void
+    {
+        $this->actingAs($admin)
+            ->patch(route('accounts.update', $account), ['name' => $account->name, 'is_tracked' => true, 'is_hidden' => $hidden])
+            ->assertRedirect();
+    }
+
+    public function test_hiding_an_account_later_hides_the_paired_leg_on_the_other_admin_account(): void
+    {
+        $admin = User::factory()->create(['is_admin' => true]);
+        $cib = $this->account($admin);
+        $revolut = $this->account($admin);
+        $debit = $this->tx($cib, -2000000, '2027-01-08');
+        $credit = $this->tx($revolut, 2000000, '2027-01-08');
+        $this->detect();
+        $this->assertFalse($this->part($debit)->is_hidden);
+
+        $this->hideAccount($admin, $revolut);
+
+        $this->assertTrue($this->part($debit)->is_hidden);
+        $this->assertFalse($this->part($credit)->is_hidden);
+        $this->assertTrue($revolut->refresh()->is_hidden);
+    }
+
+    public function test_hiding_an_account_later_hides_an_open_rule_a_leg_naming_its_iban(): void
+    {
+        $admin = User::factory()->create(['is_admin' => true]);
+        $cib = $this->account($admin);
+        $revolut = $this->account($admin, iban: 'HU11111111111111111111111111');
+        $open = $this->tx($cib, -1000, '2027-01-08', 'hu11 1111 1111 1111 1111 1111 1111');
+        $unrelated = $this->tx($cib, -500, '2027-01-08', 'HU99999999999999999999999999');
+        $this->detect();
+        $this->assertFalse($this->part($open)->is_hidden);
+
+        $this->hideAccount($admin, $revolut);
+
+        $this->assertTrue($this->part($open)->is_hidden);
+        $this->assertFalse($this->part($unrelated)->is_hidden);
+    }
+
+    public function test_hiding_an_account_later_never_hides_a_member_leg(): void
+    {
+        $admin = User::factory()->create(['is_admin' => true]);
+        $member = User::factory()->create(['is_admin' => false]);
+        $adminAccount = $this->account($admin, iban: 'HU11111111111111111111111111');
+        $memberAccount = $this->account($member);
+        $paired = $this->tx($memberAccount, -2000000, '2027-01-08');
+        $this->tx($adminAccount, 2000000, '2027-01-08');
+        $open = $this->tx($memberAccount, -1000, '2027-01-09', 'HU11111111111111111111111111');
+        $this->detect();
+
+        $this->hideAccount($admin, $adminAccount);
+
+        $this->assertFalse($this->part($paired)->is_hidden);
+        $this->assertFalse($this->part($open)->is_hidden);
+        $this->assertSame(CategorizedBy::Transfer, $this->part($paired)->categorized_by);
+    }
+
+    public function test_unhiding_an_account_leaves_the_legs_hidden(): void
+    {
+        $admin = User::factory()->create(['is_admin' => true]);
+        $cib = $this->account($admin);
+        $revolut = $this->account($admin);
+        $debit = $this->tx($cib, -2000000, '2027-01-08');
+        $this->tx($revolut, 2000000, '2027-01-08');
+        $this->detect();
+        $this->hideAccount($admin, $revolut);
+
+        $this->hideAccount($admin, $revolut, false);
+
+        $this->assertFalse($revolut->refresh()->is_hidden);
+        $this->assertTrue($this->part($debit)->is_hidden);
+    }
+
     public function test_open_leg_pairs_with_a_later_mirror(): void
     {
         $cib = $this->account();

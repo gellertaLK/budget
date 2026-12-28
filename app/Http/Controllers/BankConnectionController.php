@@ -23,6 +23,8 @@ use Symfony\Component\HttpFoundation\Response as BaseResponse;
 
 class BankConnectionController extends Controller
 {
+    public const int ACCOUNT_NAME_MAX = 60;
+
     public function index(Request $request, BankCatalog $catalog): Response
     {
         $user = $request->user();
@@ -144,6 +146,13 @@ class BankConnectionController extends Controller
             foreach ($session->accounts as $data) {
                 $this->upsertAccount($user, $connection, $data);
             }
+
+            // Accounts the new session did not return keep their history and flags, but must not be synced
+            // with the old session's provider id (the bank would answer with an expiry or a missing account).
+            Account::query()
+                ->where('bank_connection_id', $connection->id)
+                ->whereNotIn('identification_hash', array_map(fn (BankAccountData $a) => $a->identificationHash, $session->accounts))
+                ->update(['provider_uid' => null]);
         });
 
         Inertia::flash('toast', ['type' => 'success', 'message' => 'Bankkapcsolat rendben.']);
@@ -182,7 +191,8 @@ class BankConnectionController extends Controller
             'identification_hash' => $data->identificationHash,
             'provider_uid' => $data->uid,
             'iban' => $data->iban,
-            'name' => filled($data->name) ? $data->name : "{$connection->aspsp_name} számla",
+            // AccountUpdateRequest allows 60 characters at most; a longer bank label would break every toggle.
+            'name' => mb_substr(filled($data->name) ? $data->name : "{$connection->aspsp_name} számla", 0, self::ACCOUNT_NAME_MAX),
             'currency' => $data->currency,
             'is_tracked' => true,
         ]);

@@ -87,6 +87,18 @@ class TransactionIngestorTest extends TestCase
         $this->assertFalse($part->is_hidden);
     }
 
+    public function test_sign_comes_only_from_the_indicator_even_for_a_signed_amount(): void
+    {
+        $this->ingestor->ingest($this->account, [
+            $this->item(entryReference: 'd', amount: '-12.34', currency: 'HUF', isDebit: true),
+            $this->item(entryReference: 'c', amount: '-12.34', currency: 'HUF', isDebit: false),
+            $this->item(entryReference: 'p', amount: '+5.00', currency: 'HUF', isDebit: true),
+        ], CarbonImmutable::now());
+
+        $amounts = $this->account->transactions()->orderBy('id')->pluck('amount_minor')->all();
+        $this->assertSame([-1234, 1234, -500], $amounts);
+    }
+
     public function test_credit_is_positive(): void
     {
         $this->ingestor->ingest($this->account, [$this->item(amount: '12.34', isDebit: false)], now()->toImmutable());

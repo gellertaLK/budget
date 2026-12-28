@@ -22,6 +22,9 @@ final class BankSync
 
     private const FIRST_SYNC_DAYS = 365;
 
+    /** PSD2 banks guarantee about 90 days of history for unattended reads. */
+    private const SHORT_WINDOW_DAYS = 89;
+
     public function __construct(
         private readonly EnableBankingClient $client,
         private readonly TransactionIngestor $ingestor,
@@ -86,7 +89,20 @@ final class BankSync
             ? $today->subDays(self::FIRST_SYNC_DAYS)
             : CarbonImmutable::parse($account->last_synced_on->toDateString(), 'Europe/Budapest')->subDays(self::OVERLAP_DAYS);
 
-        $items = $this->client->bookedTransactions((string) $account->provider_uid, $from);
+        try {
+            $items = $this->client->bookedTransactions((string) $account->provider_uid, $from);
+        } catch (EnableBankingException $e) {
+            $shortFrom = $today->subDays(self::SHORT_WINDOW_DAYS);
+
+            // Retry once with the window every PSD2 bank serves; a second failure is a normal failure.
+            if (! $e->isShorterWindowRetryable() || $from->greaterThanOrEqualTo($shortFrom)) {
+                throw $e;
+            }
+
+            $from = $shortFrom;
+            $items = $this->client->bookedTransactions((string) $account->provider_uid, $from);
+        }
+
         $new = $this->ingestor->ingest($account, $items, $now);
 
         $account->last_synced_on = Carbon::parse($today->toDateString());
@@ -98,7 +114,7 @@ final class BankSync
                     $dates[] = $date;
                 }
             }
-            $account->history_cutoff_on = Carbon::parse($dates === [] ? $today->toDateString() : min($dates));
+            $account->history_cutoff_on = Carbon::parse($dates === [] ? $from->toDateString() : min($dates));
         }
         $account->save();
 

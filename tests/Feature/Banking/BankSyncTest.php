@@ -114,7 +114,7 @@ class BankSyncTest extends TestCase
         $this->assertNotNull($connection->last_synced_at);
     }
 
-    public function test_first_sync_with_empty_batch_cutoff_is_today_in_budapest(): void
+    public function test_first_sync_with_empty_batch_cutoff_is_the_from_date_in_budapest(): void
     {
         $this->travelTo(CarbonImmutable::parse('2027-01-10 23:30:00', 'UTC')); // already 11th in Budapest
         [$connection, $account] = $this->connectionWithAccount('uid-1');
@@ -123,7 +123,134 @@ class BankSyncTest extends TestCase
         $this->sync($connection);
 
         $this->assertSame('2026-01-11', $this->dateFromOf('uid-1'));
-        $this->assertSame('2027-01-11', $account->refresh()->history_cutoff_on->toDateString());
+        $this->assertSame('2026-01-11', $account->refresh()->history_cutoff_on->toDateString());
+    }
+
+    /** @return list<string> the date_from of every transactions request for the account, in order */
+    private function datesFromOf(string $uid): array
+    {
+        return Http::recorded()->map(fn (array $pair): Request => $pair[0])
+            ->filter(fn (Request $r): bool => str_contains($r->url(), "/accounts/{$uid}/transactions"))
+            ->map(function (Request $r): string {
+                parse_str((string) parse_url($r->url(), PHP_URL_QUERY), $query);
+
+                return $query['date_from'];
+            })
+            ->values()->all();
+    }
+
+    public function test_first_sync_retries_once_from_89_days_after_wrong_period(): void
+    {
+        $this->travelTo(CarbonImmutable::parse('2027-01-10 12:00:00', 'UTC'));
+        [$connection, $account] = $this->connectionWithAccount('uid-1');
+        Http::fake(['api.enablebanking.com/accounts/uid-1/transactions*' => Http::sequence()
+            ->push(['error' => 'WRONG_TRANSACTIONS_PERIOD'], 422)
+            ->push(['transactions' => [$this->raw('a', '2026-11-05'), $this->raw('b', '2026-12-01')]]),
+        ]);
+
+        $this->sync($connection);
+
+        $this->assertSame(['2026-01-10', '2026-10-13'], $this->datesFromOf('uid-1'));
+        $account->refresh();
+        $this->assertSame(2, $account->transactions()->count());
+        $this->assertSame('2026-11-05', $account->history_cutoff_on->toDateString());
+        $this->assertSame('2027-01-10', $account->last_synced_on->toDateString());
+        $this->assertSame(0, $connection->refresh()->consecutive_failures);
+    }
+
+    public function test_first_sync_retry_with_empty_batch_cutoff_is_the_retry_from_date(): void
+    {
+        $this->travelTo(CarbonImmutable::parse('2027-01-10 12:00:00', 'UTC'));
+        [$connection, $account] = $this->connectionWithAccount('uid-1');
+        Http::fake(['api.enablebanking.com/accounts/uid-1/transactions*' => Http::sequence()
+            ->push(['error' => 'WRONG_TRANSACTIONS_PERIOD'], 422)
+            ->push(['transactions' => []]),
+        ]);
+
+        $this->sync($connection);
+
+        $this->assertSame('2026-10-13', $account->refresh()->history_cutoff_on->toDateString());
+    }
+
+    public function test_catch_up_after_long_expiry_retries_from_89_days(): void
+    {
+        $this->travelTo(CarbonImmutable::parse('2027-01-10 12:00:00', 'UTC'));
+        [$connection, $account] = $this->connectionWithAccount('uid-1', [
+            'last_synced_on' => '2026-08-01',
+            'history_cutoff_on' => '2026-02-01',
+        ]);
+        Http::fake(['api.enablebanking.com/accounts/uid-1/transactions*' => Http::sequence()
+            ->push(['error' => 'WRONG_TRANSACTIONS_PERIOD'], 422)
+            ->push(['transactions' => [$this->raw('a', '2026-12-01')]]),
+        ]);
+
+        $this->sync($connection);
+
+        $this->assertSame(['2026-07-25', '2026-10-13'], $this->datesFromOf('uid-1'));
+        $account->refresh();
+        $this->assertSame(1, $account->transactions()->count());
+        $this->assertSame('2027-01-10', $account->last_synced_on->toDateString());
+        $this->assertSame('2026-02-01', $account->history_cutoff_on->toDateString());
+    }
+
+    public function test_page_cap_error_also_retries_from_89_days(): void
+    {
+        $this->travelTo(CarbonImmutable::parse('2027-01-10 12:00:00', 'UTC'));
+        [$connection] = $this->connectionWithAccount('uid-1');
+        $n = 0;
+        Http::fake(['api.enablebanking.com/accounts/uid-1/transactions*' => function (Request $r) use (&$n) {
+            if (str_contains($r->url(), 'date_from=2026-10-13')) {
+                return Http::response(['transactions' => []]);
+            }
+
+            return Http::response(['transactions' => [], 'continuation_key' => 'K'.(++$n)]);
+        }]);
+
+        $this->sync($connection);
+
+        $this->assertSame(0, $connection->refresh()->consecutive_failures);
+        $this->assertSame('2026-10-13', $this->datesFromOf('uid-1')[100]);
+    }
+
+    public function test_second_failure_after_retry_is_a_normal_failure(): void
+    {
+        $this->travelTo(CarbonImmutable::parse('2027-01-10 12:00:00', 'UTC'));
+        [$connection, $account] = $this->connectionWithAccount('uid-1');
+        Http::fake(['api.enablebanking.com/accounts/uid-1/transactions*' => Http::response(['error' => 'WRONG_TRANSACTIONS_PERIOD'], 422)]);
+
+        $this->sync($connection);
+
+        $this->assertCount(2, $this->datesFromOf('uid-1'));
+        $connection->refresh();
+        $this->assertSame(1, $connection->consecutive_failures);
+        $this->assertSame('WRONG_TRANSACTIONS_PERIOD', $connection->last_error);
+        $this->assertNull($account->refresh()->last_synced_on);
+    }
+
+    public function test_pagination_loop_does_not_retry_and_counts_as_failure(): void
+    {
+        $this->travelTo(CarbonImmutable::parse('2027-01-10 12:00:00', 'UTC'));
+        [$connection] = $this->connectionWithAccount('uid-1');
+        Http::fake(['api.enablebanking.com/accounts/uid-1/transactions*' => Http::response(['transactions' => [], 'continuation_key' => 'SAME'])]);
+
+        $this->sync($connection);
+
+        $this->assertSame(['2026-01-10', '2026-01-10'], $this->datesFromOf('uid-1'));
+        $connection->refresh();
+        $this->assertSame(1, $connection->consecutive_failures);
+        $this->assertSame('PAGINATION_LOOP', $connection->last_error);
+    }
+
+    public function test_incremental_sync_inside_the_window_does_not_retry(): void
+    {
+        $this->travelTo(CarbonImmutable::parse('2027-01-12 06:00:00', 'UTC'));
+        [$connection] = $this->connectionWithAccount('uid-1', ['last_synced_on' => '2027-01-10', 'history_cutoff_on' => '2026-02-01']);
+        Http::fake(['api.enablebanking.com/accounts/uid-1/transactions*' => Http::response(['error' => 'WRONG_TRANSACTIONS_PERIOD'], 422)]);
+
+        $this->sync($connection);
+
+        $this->assertCount(1, $this->datesFromOf('uid-1'));
+        $this->assertSame(1, $connection->refresh()->consecutive_failures);
     }
 
     public function test_next_sync_overlaps_seven_days(): void
@@ -282,5 +409,8 @@ class BankSyncTest extends TestCase
         $this->assertSame('0 6,18 * * *', $event->expression);
         $this->assertSame('Europe/Budapest', (string) $event->timezone);
         $this->assertTrue($event->withoutOverlapping);
+        $this->assertSame(60, $event->expiresAt);
+        $this->assertSame('/proc/1/fd/1', $event->output);
+        $this->assertTrue($event->shouldAppendOutput);
     }
 }

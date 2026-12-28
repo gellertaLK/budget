@@ -75,7 +75,7 @@ class TransactionListTest extends TestCase
         $secretAccount = Account::factory()->for($this->admin)->hidden()->create(['name' => 'Titkos számla']);
         $memberAccount = Account::factory()->for($this->member)->create(['name' => 'Anna OTP']);
 
-        $first = $this->tx($cib, '2027-01-05', [[-1000000, true, $secret], [-1500000, false, $food]], [
+        $this->tx($cib, '2027-01-05', [[-1000000, true, $secret], [-1500000, false, $food]], [
             'counterparty_name' => 'Spar',
         ]);
         $this->tx($secretAccount, '2027-01-06', [[-777777, false, $food]], ['counterparty_name' => 'Rejtett bolt']);
@@ -85,7 +85,7 @@ class TransactionListTest extends TestCase
             'imported_at' => '2027-01-11 00:00:00',
             'visible_to_member_at' => '2027-01-12 00:00:00',
         ]);
-        $memberTx = $this->tx($memberAccount, '2027-01-08', [[-200000, false, null]], ['counterparty_name' => 'Pékség']);
+        $this->tx($memberAccount, '2027-01-08', [[-200000, false, null]], ['counterparty_name' => 'Pékség']);
 
         // Only the first item is past its delay: it was imported at 06:00 on the 10th and the delay is 24 hours.
         $this->travelTo('2027-01-11 06:00:01');
@@ -94,11 +94,15 @@ class TransactionListTest extends TestCase
         $json = json_encode($props, JSON_UNESCAPED_UNICODE);
 
         $rows = collect($props['transactions']['data']);
-        $this->assertEqualsCanonicalizing([$first->id, $memberTx->id], $rows->pluck('id')->all());
-        $this->assertSame(-1500000, $rows->firstWhere('id', $first->id)['amount_huf_minor']);
-        $this->assertSame('Élelmiszer', $rows->firstWhere('id', $first->id)['category_name']);
-        $this->assertSame(-1500000, $rows->firstWhere('id', $first->id)['amount_minor']);
-        $this->assertNull($rows->firstWhere('id', $memberTx->id)['category_name']);
+        $this->assertEqualsCanonicalizing(['Spar', 'Pékség'], $rows->pluck('counterparty_name')->all());
+        foreach ($rows as $row) {
+            $this->assertArrayNotHasKey('id', $row);
+        }
+        $first = $rows->firstWhere('counterparty_name', 'Spar');
+        $this->assertSame(-1500000, $first['amount_huf_minor']);
+        $this->assertSame('Élelmiszer', $first['category_name']);
+        $this->assertSame(-1500000, $first['amount_minor']);
+        $this->assertNull($rows->firstWhere('counterparty_name', 'Pékség')['category_name']);
 
         $this->assertStringNotContainsString('is_hidden', $json);
         $this->assertStringNotContainsString('hideable', $json);
@@ -233,7 +237,7 @@ class TransactionListTest extends TestCase
             'visible_to_member_at' => now()->subDay(),
         ]);
 
-        $member = collect($this->props($this->member, ['month' => '2027-01'])['transactions']['data'])->firstWhere('id', $tx->id);
+        $member = collect($this->props($this->member, ['month' => '2027-01'])['transactions']['data'])->first();
         $this->assertSame(-500, $member['amount_minor']);
         $this->assertSame(-200000, $member['amount_huf_minor']);
         $this->assertSame('EUR', $member['currency']);
@@ -253,7 +257,7 @@ class TransactionListTest extends TestCase
         ]);
 
         // -1001 / 3 = -333.67 -> -334
-        $row = collect($this->props($this->member, ['month' => '2027-01'])['transactions']['data'])->firstWhere('id', $tx->id);
+        $row = collect($this->props($this->member, ['month' => '2027-01'])['transactions']['data'])->first();
         $this->assertSame(-334, $row['amount_minor']);
     }
 

@@ -7,6 +7,7 @@ use App\Models\Account;
 use App\Models\Category;
 use App\Models\Transaction;
 use App\Models\TransactionPart;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Facades\DB;
 
 /**
@@ -131,6 +132,37 @@ final class TransferDetector
 
             return $marked;
         });
+    }
+
+    /**
+     * Called when an admin hides an account: hides the admin's own transfer legs on his OTHER accounts that point at
+     * it, either through a paired peer or as an open leg naming its IBAN. Member legs are never touched, and
+     * unhiding the account does not unhide anything (an automatic hide cannot be told from a manual one).
+     *
+     * @return int the number of parts newly hidden
+     */
+    public function hideLegsPointingAt(Account $account): int
+    {
+        $iban = $this->normalise($account->iban);
+
+        return TransactionPart::query()
+            ->where('is_hidden', false)
+            ->whereHas('transaction', function (Builder $transaction) use ($account, $iban): void {
+                $transaction
+                    ->where('account_id', '!=', $account->id)
+                    ->whereHas('account.user', fn (Builder $user) => $user->where('is_admin', true))
+                    ->where(function (Builder $pointsAtIt) use ($account, $iban): void {
+                        $pointsAtIt->whereHas('transferPeer', fn (Builder $peer) => $peer->where('account_id', $account->id));
+
+                        if ($iban !== null) {
+                            $pointsAtIt->orWhere(fn (Builder $open) => $open
+                                ->whereNull('transfer_peer_id')
+                                ->whereHas('parts', fn (Builder $p) => $p->where('categorized_by', CategorizedBy::Transfer->value))
+                                ->whereRaw("upper(regexp_replace(counterparty_iban, '\\s', '', 'g')) = ?", [$iban]));
+                        }
+                    });
+            })
+            ->update(['is_hidden' => true]);
     }
 
     /**

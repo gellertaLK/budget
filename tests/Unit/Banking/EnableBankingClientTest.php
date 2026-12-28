@@ -86,8 +86,30 @@ class EnableBankingClientTest extends TestCase
     {
         Http::fake(['api.enablebanking.com/accounts/*' => Http::response(['transactions' => [], 'continuation_key' => 'SAME'])]);
 
-        $this->expectException(EnableBankingException::class);
-        $this->client()->bookedTransactions('uid-1', CarbonImmutable::parse('2027-01-01'));
+        try {
+            $this->client()->bookedTransactions('uid-1', CarbonImmutable::parse('2027-01-01'));
+            $this->fail('Expected EnableBankingException.');
+        } catch (EnableBankingException $e) {
+            $this->assertSame('PAGINATION_LOOP', $e->errorCode);
+            $this->assertFalse($e->isShorterWindowRetryable());
+        }
+    }
+
+    public function test_page_cap_throws_pagination_limit(): void
+    {
+        $n = 0;
+        Http::fake(['api.enablebanking.com/accounts/*' => function () use (&$n) {
+            return Http::response(['transactions' => [], 'continuation_key' => 'K'.(++$n)]);
+        }]);
+
+        try {
+            $this->client()->bookedTransactions('uid-1', CarbonImmutable::parse('2027-01-01'));
+            $this->fail('Expected EnableBankingException.');
+        } catch (EnableBankingException $e) {
+            $this->assertSame('PAGINATION_LIMIT', $e->errorCode);
+            $this->assertTrue($e->isShorterWindowRetryable());
+            $this->assertSame(100, $n);
+        }
     }
 
     public function test_create_session_maps_accounts(): void

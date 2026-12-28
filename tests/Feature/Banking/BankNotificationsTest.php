@@ -266,6 +266,9 @@ class BankNotificationsTest extends TestCase
         $this->assertSame('0 9 * * *', $event->expression);
         $this->assertSame('Europe/Budapest', (string) $event->timezone);
         $this->assertTrue($event->withoutOverlapping);
+        $this->assertSame(60, $event->expiresAt);
+        $this->assertSame('/proc/1/fd/1', $event->output);
+        $this->assertTrue($event->shouldAppendOutput);
     }
 
     /** @return array<string, mixed> */

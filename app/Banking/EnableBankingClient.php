@@ -126,12 +126,12 @@ final class EnableBankingClient
             }
 
             if (isset($seenKeys[$continuationKey])) {
-                throw new EnableBankingException(0, null, 'Transactions pagination repeated a continuation key.');
+                throw new EnableBankingException(0, 'PAGINATION_LOOP', 'Transactions pagination repeated a continuation key.');
             }
             $seenKeys[$continuationKey] = true;
         }
 
-        throw new EnableBankingException(0, null, 'Transactions pagination exceeded '.self::MAX_TRANSACTION_PAGES.' pages.');
+        throw new EnableBankingException(0, 'PAGINATION_LIMIT', 'Transactions pagination exceeded '.self::MAX_TRANSACTION_PAGES.' pages.');
     }
 
     /**

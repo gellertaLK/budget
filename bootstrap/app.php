@@ -4,11 +4,13 @@ use App\Http\Middleware\EnsureUserIsActive;
 use App\Http\Middleware\EnsureUserIsAdmin;
 use App\Http\Middleware\HandleAppearance;
 use App\Http\Middleware\HandleInertiaRequests;
+use Illuminate\Database\QueryException;
 use Illuminate\Foundation\Application;
 use Illuminate\Foundation\Configuration\Exceptions;
 use Illuminate\Foundation\Configuration\Middleware;
 use Illuminate\Http\Middleware\AddLinkHeadersForPreloadedAssets;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Log;
 use Inertia\Inertia;
 use Symfony\Component\HttpFoundation\Response;
 
@@ -43,6 +45,17 @@ return Application::configure(basePath: dirname(__DIR__))
         $exceptions->shouldRenderJsonWhen(
             fn (Request $request) => $request->is('api/*') || $request->expectsJson(),
         );
+
+        // A QueryException message carries the SQL with its bindings (IBANs, names, amounts). Log the SQLSTATE and
+        // the first application frame only, and skip the default report.
+        $exceptions->report(function (QueryException $e): void {
+            $frame = collect($e->getTrace())->first(fn (array $f): bool => isset($f['file']) && ! str_contains($f['file'], '/vendor/'));
+
+            Log::error('Database query failed.', [
+                'sqlstate' => $e->errorInfo[0] ?? null,
+                'at' => isset($frame['file']) ? basename($frame['file']).':'.($frame['line'] ?? 0) : null,
+            ]);
+        })->stop();
 
         // Inertia shows a non-Inertia error response as an English modal. Answer the two errors a
         // family member can run into with a redirect back and a Hungarian message instead.

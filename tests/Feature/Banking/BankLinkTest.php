@@ -2,10 +2,12 @@
 
 namespace Tests\Feature\Banking;
 
+use App\Banking\BankSync;
 use App\Enums\ConnectionStatus;
 use App\Models\Account;
 use App\Models\BankConnection;
 use App\Models\User;
+use Carbon\CarbonImmutable;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\Client\Request;
 use Illuminate\Support\Facades\Http;
@@ -308,6 +310,67 @@ class BankLinkTest extends TestCase
         $this->assertSame([ConnectionStatus::Active, 0, null, null, null, null], [$connection->status, $connection->consecutive_failures, $connection->last_error, $connection->reminded_10_at, $connection->reminded_3_at, $connection->expired_notified_at]);
         $account = Account::sole();
         $this->assertSame(['Saját név', true, false, 'new', 'HU99 9999', 'EUR', $user->id], [$account->name, $account->is_hidden, $account->is_tracked, $account->provider_uid, $account->iban, $account->currency, $account->user_id]);
+    }
+
+    public function test_relink_clears_provider_uid_of_accounts_the_new_session_did_not_return(): void
+    {
+        $user = User::factory()->admin()->create();
+        $connection = BankConnection::factory()->for($user)->create([
+            'aspsp_name' => 'Teszt Bank', 'aspsp_country' => 'HU', 'status' => ConnectionStatus::Expired,
+        ]);
+        $kept = Account::factory()->create([
+            'user_id' => $user->id, 'bank_connection_id' => $connection->id, 'identification_hash' => 'H1',
+            'provider_uid' => 'old-1', 'currency' => 'HUF', 'last_synced_on' => '2027-01-01', 'history_cutoff_on' => '2026-06-01',
+        ]);
+        $dropped = Account::factory()->create([
+            'user_id' => $user->id, 'bank_connection_id' => $connection->id, 'identification_hash' => 'H2',
+            'provider_uid' => 'old-2', 'name' => 'Megmarad', 'is_hidden' => true, 'is_tracked' => true, 'currency' => 'HUF',
+        ]);
+        $this->fakeApi($this->sessionResponse([
+            ['uid' => 'new-1', 'identification_hash' => 'H1', 'currency' => 'HUF'],
+        ]) + ['api.enablebanking.com/accounts/*' => Http::response(['transactions' => []])]);
+
+        $this->actingAs($user)->withSession($this->callbackSession())
+            ->get(route('banks.callback', ['code' => 'c1', 'state' => 'state-1']))
+            ->assertRedirect(route('banks.index'));
+
+        $this->assertSame('new-1', $kept->refresh()->provider_uid);
+        $dropped->refresh();
+        $this->assertNull($dropped->provider_uid);
+        $this->assertSame(['Megmarad', true, true], [$dropped->name, $dropped->is_hidden, $dropped->is_tracked]);
+
+        $this->app->make(BankSync::class)->syncConnection($connection->refresh(), CarbonImmutable::now());
+
+        Http::assertSent(fn (Request $r) => str_contains($r->url(), '/accounts/new-1/transactions'));
+        Http::assertNotSent(fn (Request $r) => str_contains($r->url(), '/accounts/old-2'));
+        Http::assertNotSent(fn (Request $r) => str_contains($r->url(), '/accounts/old-1'));
+    }
+
+    public function test_callback_truncates_a_long_bank_account_name_to_the_validated_length(): void
+    {
+        $this->fakeApi($this->sessionResponse([
+            ['uid' => 'u1', 'identification_hash' => 'H1', 'details' => str_repeat('Á', 90), 'currency' => 'HUF'],
+        ]));
+        $user = User::factory()->create();
+
+        $this->actingAs($user)->withSession($this->callbackSession())
+            ->get(route('banks.callback', ['code' => 'c1', 'state' => 'state-1']));
+
+        $account = Account::sole();
+        $this->assertSame(60, mb_strlen($account->name));
+
+        $this->actingAs($user)
+            ->patch(route('accounts.update', $account), ['name' => $account->name, 'is_tracked' => false])
+            ->assertSessionHasNoErrors();
+        $this->assertFalse($account->refresh()->is_tracked);
+    }
+
+    public function test_non_numeric_ids_in_routes_are_404(): void
+    {
+        $admin = User::factory()->admin()->create();
+
+        $this->actingAs($admin)->patch('/accounts/abc', ['name' => 'X', 'is_tracked' => true])->assertNotFound();
+        $this->actingAs($admin)->patch('/transactions/abc/hidden', ['hidden' => true])->assertNotFound();
     }
 
     public function test_owner_can_rename_and_untrack_own_account(): void
