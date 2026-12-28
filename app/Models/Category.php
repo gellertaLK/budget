@@ -49,6 +49,12 @@ class Category extends Model
         return $this->hasMany(self::class, 'parent_id');
     }
 
+    /** @return HasMany<TransactionPart, $this> */
+    public function parts(): HasMany
+    {
+        return $this->hasMany(TransactionPart::class);
+    }
+
     /** @return array<string, string> */
     protected function casts(): array
     {

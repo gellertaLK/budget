@@ -1,0 +1,328 @@
+<?php
+
+namespace Tests\Feature\Admin;
+
+use App\Enums\CategorizedBy;
+use App\Enums\CategoryType;
+use App\Enums\DefaultBeneficiary;
+use App\Models\Category;
+use App\Models\Transaction;
+use App\Models\TransactionPart;
+use App\Models\User;
+use App\Support\CategoryTree;
+use Illuminate\Foundation\Testing\RefreshDatabase;
+use Inertia\Testing\AssertableInertia as Assert;
+use Tests\TestCase;
+
+class CategoryAdminTest extends TestCase
+{
+    use RefreshDatabase;
+
+    private function admin(): User
+    {
+        return User::factory()->admin()->create();
+    }
+
+    private function expense(string $name, ?Category $parent = null, int $sort = 10): Category
+    {
+        return Category::factory()->create([
+            'name' => $name,
+            'parent_id' => $parent?->id,
+            'type' => CategoryType::Expense,
+            'default_beneficiary' => DefaultBeneficiary::Shared,
+            'sort' => $sort,
+        ]);
+    }
+
+    private function system(string $key, string $name, CategoryType $type): Category
+    {
+        return Category::factory()->create([
+            'name' => $name,
+            'type' => $type,
+            'default_beneficiary' => null,
+            'system_key' => $key,
+            'sort' => 900,
+        ]);
+    }
+
+    private function usePart(Category $category, array $part = []): TransactionPart
+    {
+        return TransactionPart::factory()->create([
+            'transaction_id' => Transaction::factory()->create()->id,
+            'category_id' => $category->id,
+            ...$part,
+        ]);
+    }
+
+    public function test_admin_sees_the_tree_and_member_gets_403(): void
+    {
+        $food = $this->expense('Élelmiszer', sort: 10);
+        $this->expense('Pékség', $food, 11);
+        $this->usePart($food);
+        $this->usePart($food);
+
+        $this->actingAs($this->admin())->get(route('admin.categories.index'))
+            ->assertInertia(fn (Assert $page) => $page
+                ->component('admin/categories/index')
+                ->has('categories', 1)
+                ->where('categories.0.name', 'Élelmiszer')
+                ->where('categories.0.parts_count', 2)
+                ->where('categories.0.children.0.name', 'Pékség')
+                ->where('categories.0.children.0.parts_count', 0));
+
+        $this->actingAs(User::factory()->create())->get(route('admin.categories.index'))->assertForbidden();
+        $this->actingAs(User::factory()->create())->post(route('admin.categories.store'), ['name' => 'X'])->assertForbidden();
+    }
+
+    public function test_admin_creates_a_subcategory_that_inherits_the_parent_type(): void
+    {
+        $food = $this->expense('Élelmiszer');
+
+        $this->actingAs($this->admin())->post(route('admin.categories.store'), [
+            'name' => 'Pékség',
+            'parent_id' => $food->id,
+            'type' => 'income',
+            'default_beneficiary' => 'payer',
+        ])->assertRedirect(route('admin.categories.index'));
+
+        $child = Category::query()->where('name', 'Pékség')->firstOrFail();
+        $this->assertSame(CategoryType::Expense, $child->type);
+        $this->assertSame($food->id, $child->parent_id);
+        $this->assertSame(DefaultBeneficiary::Payer, $child->default_beneficiary);
+    }
+
+    public function test_only_two_levels(): void
+    {
+        $food = $this->expense('Élelmiszer');
+        $child = $this->expense('Pékség', $food);
+        $other = $this->expense('Egyéb');
+        $admin = $this->admin();
+
+        $this->actingAs($admin)->post(route('admin.categories.store'), [
+            'name' => 'Kenyér', 'parent_id' => $child->id, 'default_beneficiary' => 'shared',
+        ])->assertSessionHasErrors('parent_id');
+
+        $this->actingAs($admin)->put(route('admin.categories.update', $food), [
+            'name' => 'Élelmiszer', 'parent_id' => $other->id, 'type' => 'expense', 'default_beneficiary' => 'shared',
+        ])->assertSessionHasErrors('parent_id');
+
+        $this->assertNull($food->fresh()->parent_id);
+    }
+
+    public function test_expense_needs_a_default_beneficiary_and_others_have_none(): void
+    {
+        $admin = $this->admin();
+
+        $this->actingAs($admin)->post(route('admin.categories.store'), ['name' => 'Új', 'type' => 'expense'])
+            ->assertSessionHasErrors('default_beneficiary');
+
+        $this->actingAs($admin)->post(route('admin.categories.store'), [
+            'name' => 'Fizetés', 'type' => 'income', 'default_beneficiary' => 'shared',
+        ])->assertSessionHasNoErrors();
+        $this->actingAs($admin)->post(route('admin.categories.store'), [
+            'name' => 'Belső', 'type' => 'transfer', 'default_beneficiary' => 'payer',
+        ])->assertSessionHasNoErrors();
+
+        $this->assertNull(Category::query()->where('name', 'Fizetés')->firstOrFail()->default_beneficiary);
+        $this->assertNull(Category::query()->where('name', 'Belső')->firstOrFail()->default_beneficiary);
+    }
+
+    public function test_name_is_unique_among_siblings(): void
+    {
+        $food = $this->expense('Élelmiszer');
+        $this->expense('Pékség', $food);
+        $admin = $this->admin();
+
+        $this->actingAs($admin)->post(route('admin.categories.store'), [
+            'name' => '  élelmiszer ', 'type' => 'expense', 'default_beneficiary' => 'shared',
+        ])->assertSessionHasErrors('name');
+
+        $this->actingAs($admin)->post(route('admin.categories.store'), [
+            'name' => 'PÉKSÉG', 'parent_id' => $food->id, 'default_beneficiary' => 'shared',
+        ])->assertSessionHasErrors('name');
+
+        // The same name under another parent, and renaming a category to its own name, are fine.
+        $other = $this->expense('Egyéb');
+        $this->actingAs($admin)->post(route('admin.categories.store'), [
+            'name' => 'Pékség', 'parent_id' => $other->id, 'default_beneficiary' => 'shared',
+        ])->assertSessionHasNoErrors();
+        $this->actingAs($admin)->put(route('admin.categories.update', $food), [
+            'name' => 'Élelmiszer', 'type' => 'expense', 'default_beneficiary' => 'payer',
+        ])->assertSessionHasNoErrors();
+    }
+
+    public function test_changing_a_parent_type_changes_its_children(): void
+    {
+        $food = $this->expense('Élelmiszer');
+        $child = $this->expense('Pékség', $food);
+
+        $this->actingAs($this->admin())->put(route('admin.categories.update', $food), [
+            'name' => 'Élelmiszer', 'type' => 'income',
+        ])->assertSessionHasNoErrors();
+
+        $this->assertSame(CategoryType::Income, $food->fresh()->type);
+        $this->assertNull($food->fresh()->default_beneficiary);
+        $this->assertSame(CategoryType::Income, $child->fresh()->type);
+        $this->assertNull($child->fresh()->default_beneficiary);
+    }
+
+    public function test_system_categories_keep_type_and_place_and_cannot_be_deleted(): void
+    {
+        $income = $this->system('income', 'Bevétel', CategoryType::Income);
+        $transfer = $this->system('transfer', 'Átvezetés', CategoryType::Transfer);
+        $food = $this->expense('Élelmiszer');
+        $admin = $this->admin();
+
+        $this->actingAs($admin)->put(route('admin.categories.update', $income), [
+            'name' => 'Jövedelem', 'type' => 'income',
+        ])->assertSessionHasNoErrors();
+        $this->assertSame('Jövedelem', $income->fresh()->name);
+
+        $this->actingAs($admin)->put(route('admin.categories.update', $transfer), [
+            'name' => 'Átvezetés', 'type' => 'expense', 'default_beneficiary' => 'shared',
+        ])->assertSessionHasErrors('type');
+
+        $this->actingAs($admin)->put(route('admin.categories.update', $transfer), [
+            'name' => 'Átvezetés', 'parent_id' => $food->id, 'default_beneficiary' => 'shared',
+        ])->assertSessionHasErrors('parent_id');
+
+        $this->assertSame(CategoryType::Transfer, $transfer->fresh()->type);
+        $this->assertNull($transfer->fresh()->parent_id);
+
+        $this->actingAs($admin)->delete(route('admin.categories.destroy', $transfer))
+            ->assertSessionHasErrors('category');
+        $this->assertModelExists($transfer);
+    }
+
+    public function test_a_category_with_children_cannot_be_deleted(): void
+    {
+        $food = $this->expense('Élelmiszer');
+        $this->expense('Pékség', $food);
+
+        $this->actingAs($this->admin())->delete(route('admin.categories.destroy', $food))
+            ->assertSessionHasErrors(['category' => 'Előbb az alkategóriáit helyezd át vagy töröld.']);
+
+        $this->assertModelExists($food);
+    }
+
+    public function test_a_used_category_needs_a_target_to_be_deleted(): void
+    {
+        $used = $this->expense('Használt');
+        $unused = $this->expense('Üres', sort: 20);
+        $this->usePart($used);
+        $admin = $this->admin();
+
+        $this->actingAs($admin)->delete(route('admin.categories.destroy', $used))
+            ->assertSessionHasErrors(['move_to' => 'Használatban van: válaszd ki, hová kerüljenek a tételei.']);
+        $this->assertModelExists($used);
+
+        $this->actingAs($admin)->delete(route('admin.categories.destroy', $unused))
+            ->assertRedirect(route('admin.categories.index'))
+            ->assertInertiaFlash('toast', ['type' => 'success', 'message' => 'Kategória törölve.']);
+        $this->assertModelMissing($unused);
+    }
+
+    public function test_delete_target_must_be_another_category_of_the_same_type(): void
+    {
+        $used = $this->expense('Használt');
+        $this->usePart($used);
+        $income = $this->system('income', 'Bevétel', CategoryType::Income);
+        $admin = $this->admin();
+        $message = 'Ugyanilyen típusú, másik kategóriát válassz.';
+
+        foreach ([$used->id, 999999, $income->id] as $target) {
+            $this->actingAs($admin)->delete(route('admin.categories.destroy', $used), ['move_to' => $target])
+                ->assertSessionHasErrors(['move_to' => $message]);
+        }
+        $this->assertModelExists($used);
+
+        // A child or a parent of the same type is accepted.
+        $parent = $this->expense('Szülő', sort: 20);
+        $child = $this->expense('Gyerek', $parent);
+        $this->actingAs($admin)->delete(route('admin.categories.destroy', $used), ['move_to' => $child->id])
+            ->assertSessionHasNoErrors();
+        $this->assertModelMissing($used);
+
+        $second = $this->expense('Második', sort: 30);
+        $this->usePart($second);
+        $this->actingAs($admin)->delete(route('admin.categories.destroy', $second), ['move_to' => $parent->id])
+            ->assertSessionHasNoErrors();
+        $this->assertModelMissing($second);
+    }
+
+    public function test_deleting_moves_every_part_to_the_target(): void
+    {
+        $doomed = $this->expense('Törlendő');
+        $target = $this->expense('Megtartott', sort: 20);
+        $member = User::factory()->create();
+
+        $hidden = $this->usePart($doomed, ['is_hidden' => true, 'amount_huf_minor' => -1200]);
+        $manual = $this->usePart($doomed, [
+            'beneficiary_user_id' => $member->id,
+            'categorized_by' => CategorizedBy::Manual,
+            'amount_huf_minor' => -3400,
+        ]);
+        $split = Transaction::factory()->create();
+        $splitPart = TransactionPart::factory()->create([
+            'transaction_id' => $split->id, 'category_id' => $doomed->id, 'amount_huf_minor' => -500, 'sort' => 0,
+        ]);
+        $otherPart = TransactionPart::factory()->create([
+            'transaction_id' => $split->id, 'category_id' => $target->id, 'amount_huf_minor' => -700, 'sort' => 1,
+        ]);
+        $before = TransactionPart::query()->orderBy('id')->get()->keyBy('id');
+
+        $this->actingAs($this->admin())->delete(route('admin.categories.destroy', $doomed), ['move_to' => $target->id])
+            ->assertRedirect(route('admin.categories.index'))
+            ->assertInertiaFlash('toast', ['type' => 'success', 'message' => 'Törölve, 3 tétel áthelyezve ide: Megtartott.']);
+
+        $this->assertModelMissing($doomed);
+        foreach ([$hidden, $manual, $splitPart, $otherPart] as $part) {
+            $after = $part->fresh();
+            $this->assertSame($target->id, $after->category_id);
+            $this->assertSame($before[$part->id]->is_hidden, $after->is_hidden);
+            $this->assertSame($before[$part->id]->beneficiary_user_id, $after->beneficiary_user_id);
+            $this->assertSame($before[$part->id]->categorized_by, $after->categorized_by);
+            $this->assertSame($before[$part->id]->amount_huf_minor, $after->amount_huf_minor);
+        }
+    }
+
+    public function test_move_swaps_sort_with_the_neighbour(): void
+    {
+        $a = $this->expense('A', sort: 10);
+        $b = $this->expense('B', sort: 20);
+        $child = $this->expense('Gyerek', $a, 11);
+        $admin = $this->admin();
+
+        $this->actingAs($admin)->patch(route('admin.categories.move', $a), ['direction' => 'up'])
+            ->assertRedirect();
+        $this->assertSame(10, $a->fresh()->sort);
+        $this->assertSame(20, $b->fresh()->sort);
+
+        $this->actingAs($admin)->patch(route('admin.categories.move', $a), ['direction' => 'down']);
+        $this->assertSame(20, $a->fresh()->sort);
+        $this->assertSame(10, $b->fresh()->sort);
+        $this->assertSame(11, $child->fresh()->sort);
+
+        $this->actingAs($admin)->patch(route('admin.categories.move', $a), ['direction' => 'down']);
+        $this->assertSame(20, $a->fresh()->sort);
+
+        $this->actingAs($admin)->patch(route('admin.categories.move', $a), ['direction' => 'sideways'])
+            ->assertSessionHasErrors('direction');
+    }
+
+    public function test_options_lists_parents_and_children_by_sort_with_default_beneficiary(): void
+    {
+        $second = $this->expense('Második', sort: 20);
+        $first = $this->expense('Első', sort: 10);
+        $child = $this->expense('Gyerek', $first, 11);
+        $income = $this->system('income', 'Bevétel', CategoryType::Income);
+
+        $this->assertSame([
+            ['id' => $first->id, 'name' => 'Első', 'type' => 'expense', 'default_beneficiary' => 'shared', 'children' => [
+                ['id' => $child->id, 'name' => 'Gyerek', 'type' => 'expense', 'default_beneficiary' => 'shared'],
+            ]],
+            ['id' => $second->id, 'name' => 'Második', 'type' => 'expense', 'default_beneficiary' => 'shared', 'children' => []],
+            ['id' => $income->id, 'name' => 'Bevétel', 'type' => 'income', 'default_beneficiary' => null, 'children' => []],
+        ], CategoryTree::options());
+    }
+}

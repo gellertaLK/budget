@@ -1,5 +1,5 @@
 import { Link, usePage } from '@inertiajs/react';
-import { Landmark, ListOrdered, Users } from 'lucide-react';
+import { Landmark, ListOrdered, Tags, Users } from 'lucide-react';
 import AppLogo from '@/components/app-logo';
 import { NavMain } from '@/components/nav-main';
 import { NavUser } from '@/components/nav-user';
@@ -15,6 +15,7 @@ import {
 } from '@/components/ui/sidebar';
 import { index as transactionsIndex } from '@/routes/transactions';
 import { index as banksIndex } from '@/routes/banks';
+import { index as categoriesIndex } from '@/routes/admin/categories';
 import { index as usersIndex } from '@/routes/admin/users';
 import type { NavItem } from '@/types';
 
@@ -36,6 +37,11 @@ const adminNavItems: NavItem[] = [
         title: 'Felhasználók',
         href: usersIndex(),
         icon: Users,
+    },
+    {
+        title: 'Kategóriák',
+        href: categoriesIndex(),
+        icon: Tags,
     },
 ];
 
