@@ -43,7 +43,7 @@ type Props = {
 };
 
 const selectClass =
-    'h-10 w-full rounded-md border border-input bg-background px-3 text-sm shadow-xs';
+    'h-11 w-full min-w-0 rounded-md border border-input bg-background px-3 text-base shadow-xs sm:h-10 sm:text-sm';
 
 function monthLabel(value: string): string {
     const [year, month] = value.split('-').map(Number);
@@ -102,6 +102,7 @@ function TransactionItem({ row }: { row: Row }) {
                     type="button"
                     variant="ghost"
                     size="icon"
+                    className="size-11 shrink-0"
                     aria-label={hidden ? 'Megjelenítés' : 'Elrejtés'}
                     title={hidden ? 'Megjelenítés' : 'Elrejtés'}
                     onClick={() =>
@@ -137,16 +138,16 @@ export default function Transactions({
             query.account = account;
         }
 
-        router.get(index().url, query, { preserveScroll: true });
+        router.get(index().url, query);
     };
 
     return (
         <>
             <Head title="Tételek" />
-            <div className="mx-auto max-w-3xl">
+            <div className="mx-auto w-full max-w-3xl min-w-0">
                 <div className="space-y-4 p-4">
                     <Heading title="Tételek" />
-                    <div className="grid grid-cols-2 gap-2">
+                    <div className="flex flex-col gap-2 sm:flex-row">
                         <select
                             aria-label="Hónap"
                             className={selectClass}
@@ -201,8 +202,8 @@ export default function Transactions({
                     <div className="flex items-center justify-between p-4 text-sm">
                         {transactions.prev_page_url ? (
                             <Link
+                                className="flex min-h-11 items-center px-3"
                                 href={transactions.prev_page_url}
-                                preserveScroll
                             >
                                 Előző
                             </Link>
@@ -215,8 +216,8 @@ export default function Transactions({
                         </span>
                         {transactions.next_page_url ? (
                             <Link
+                                className="flex min-h-11 items-center px-3"
                                 href={transactions.next_page_url}
-                                preserveScroll
                             >
                                 Következő
                             </Link>

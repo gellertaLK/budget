@@ -3,7 +3,11 @@
 use App\Http\Controllers\AccountController;
 use App\Http\Controllers\BankConnectionController;
 use App\Http\Controllers\TransactionController;
+use App\Models\Transaction;
 use Illuminate\Support\Facades\Route;
+
+// Resolved through the visibility scope, so a member gets the same 404 for a row she may not see as for a missing one.
+Route::bind('transaction', fn (string $id) => Transaction::query()->visibleTo(request()->user())->findOrFail($id));
 
 Route::middleware('auth')->group(function () {
     Route::redirect('/', '/transactions');

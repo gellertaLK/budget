@@ -81,7 +81,7 @@ class TransactionController extends Controller
     /** Any valid Y-m, else the current Budapest month. */
     private function month(mixed $value): CarbonImmutable
     {
-        if (is_string($value) && preg_match('/^\d{4}-(0[1-9]|1[0-2])$/', $value) === 1) {
+        if (is_string($value) && preg_match('/^(20\d{2}|2100)-(0[1-9]|1[0-2])$/', $value) === 1) {
             return CarbonImmutable::createFromFormat('!Y-m', $value, self::DISPLAY_TIME_ZONE)->startOfMonth();
         }
 

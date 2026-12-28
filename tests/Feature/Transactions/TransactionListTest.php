@@ -75,7 +75,7 @@ class TransactionListTest extends TestCase
         $secretAccount = Account::factory()->for($this->admin)->hidden()->create(['name' => 'Titkos számla']);
         $memberAccount = Account::factory()->for($this->member)->create(['name' => 'Anna OTP']);
 
-        $first = $this->tx($cib, '2027-01-05', [[-1500000, false, $food], [-1000000, true, $secret]], [
+        $first = $this->tx($cib, '2027-01-05', [[-1000000, true, $secret], [-1500000, false, $food]], [
             'counterparty_name' => 'Spar',
         ]);
         $this->tx($secretAccount, '2027-01-06', [[-777777, false, $food]], ['counterparty_name' => 'Rejtett bolt']);
@@ -97,6 +97,7 @@ class TransactionListTest extends TestCase
         $this->assertEqualsCanonicalizing([$first->id, $memberTx->id], $rows->pluck('id')->all());
         $this->assertSame(-1500000, $rows->firstWhere('id', $first->id)['amount_huf_minor']);
         $this->assertSame('Élelmiszer', $rows->firstWhere('id', $first->id)['category_name']);
+        $this->assertSame(-1500000, $rows->firstWhere('id', $first->id)['amount_minor']);
         $this->assertNull($rows->firstWhere('id', $memberTx->id)['category_name']);
 
         $this->assertStringNotContainsString('is_hidden', $json);
@@ -105,6 +106,7 @@ class TransactionListTest extends TestCase
         $this->assertStringNotContainsString('Rejtett bolt', $json);
         $this->assertStringNotContainsString('Késleltetett', $json);
         $this->assertStringNotContainsString('1000000', $json);
+        $this->assertStringNotContainsString('2500000', $json);
         $this->assertStringNotContainsString('777777', $json);
         $this->assertStringNotContainsString('333333', $json);
         $this->assertEqualsCanonicalizing(['CIB közös', 'Anna OTP'], collect($props['accounts'])->pluck('name')->all());
@@ -179,7 +181,7 @@ class TransactionListTest extends TestCase
     {
         $own = Account::factory()->for($this->admin)->create();
         $theirs = Account::factory()->for($this->member)->create();
-        $memberTx = $this->tx($theirs, '2027-01-03', [[-100, false, null]]);
+        $memberTx = $this->tx($theirs, '2027-01-03', [[-100, false, null]], ['visible_to_member_at' => now()->subDay()]);
         $adminTx = $this->tx($own, '2027-01-03', [[-100, false, null]], ['visible_to_member_at' => now()->subDay()]);
 
         $this->actingAs($this->admin)->patch(route('transactions.hide', $memberTx), ['hidden' => true])->assertForbidden();
@@ -187,6 +189,38 @@ class TransactionListTest extends TestCase
         $this->actingAs($this->member)->patch(route('transactions.hide', $memberTx), ['hidden' => true])->assertForbidden();
 
         $this->assertSame(0, TransactionPart::query()->where('is_hidden', true)->count());
+    }
+
+    public function test_hide_answers_404_for_rows_the_member_cannot_see(): void
+    {
+        $this->travelTo('2027-01-10 06:00:00');
+        $mine = Account::factory()->for($this->admin)->create();
+        $secretAccount = Account::factory()->for($this->admin)->hidden()->create();
+        $hidden = $this->tx($mine, '2027-01-03', [[-100, true, null]], ['visible_to_member_at' => now()->subDay()]);
+        $delayed = $this->tx($mine, '2027-01-04', [[-100, false, null]], ['visible_to_member_at' => now()->addDay()]);
+        $onSecret = $this->tx($secretAccount, '2027-01-05', [[-100, false, null]], ['visible_to_member_at' => now()->subDay()]);
+
+        $missing = $this->actingAs($this->member)->patch(route('transactions.hide', 999999), ['hidden' => true]);
+        $missing->assertNotFound();
+
+        foreach ([$hidden, $delayed, $onSecret] as $tx) {
+            $response = $this->actingAs($this->member)->patch(route('transactions.hide', $tx), ['hidden' => true]);
+            $response->assertNotFound();
+            $this->assertSame($missing->getContent(), $response->getContent());
+        }
+
+        // The admin can still reach (and unhide) his own hidden row.
+        $this->actingAs($this->admin)->patch(route('transactions.hide', $hidden), ['hidden' => false])->assertRedirect();
+        $this->assertSame(0, $hidden->parts()->where('is_hidden', true)->count());
+    }
+
+    public function test_out_of_range_month_falls_back_to_the_current_month(): void
+    {
+        $this->travelTo('2027-02-15 12:00:00');
+
+        foreach (['0000-01', '1999-12', '2101-01', '9999-12'] as $month) {
+            $this->assertSame('2027-02', $this->props($this->admin, ['month' => $month])['month']);
+        }
     }
 
     public function test_non_huf_amount_is_scaled_for_member_when_parts_hidden(): void
