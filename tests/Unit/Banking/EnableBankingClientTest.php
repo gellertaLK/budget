@@ -12,39 +12,12 @@ use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Sleep;
 use LogicException;
 use stdClass;
+use Tests\Concerns\FakesEnableBanking;
 use Tests\TestCase;
 
 class EnableBankingClientTest extends TestCase
 {
-    private string $keyPath;
-
-    private string $publicKey;
-
-    protected function setUp(): void
-    {
-        parent::setUp();
-
-        $key = openssl_pkey_new(['private_key_bits' => 2048, 'private_key_type' => OPENSSL_KEYTYPE_RSA]);
-        openssl_pkey_export($key, $private);
-        $this->publicKey = openssl_pkey_get_details($key)['key'];
-
-        $this->keyPath = storage_path('framework/testing/eb-test.pem');
-        @mkdir(dirname($this->keyPath), 0777, true);
-        file_put_contents($this->keyPath, $private);
-
-        config([
-            'services.enablebanking.base_url' => 'https://api.enablebanking.com',
-            'services.enablebanking.app_id' => 'test-app-id',
-            'services.enablebanking.key_path' => $this->keyPath,
-        ]);
-    }
-
-    protected function tearDown(): void
-    {
-        @unlink($this->keyPath);
-
-        parent::tearDown();
-    }
+    use FakesEnableBanking;
 
     private function client(): EnableBankingClient
     {
@@ -57,7 +30,7 @@ class EnableBankingClientTest extends TestCase
         $header = new stdClass;
         JWT::$timestamp = CarbonImmutable::now()->getTimestamp(); // firebase/php-jwt ignores travelTo()
         try {
-            $claims = JWT::decode($jwt, new Key($this->publicKey, 'RS256'), $header);
+            $claims = JWT::decode($jwt, new Key($this->enableBankingPublicKey, 'RS256'), $header);
         } finally {
             JWT::$timestamp = null;
         }
@@ -84,7 +57,7 @@ class EnableBankingClientTest extends TestCase
             $this->assertStringContainsString('services.enablebanking.app_id', $e->getMessage());
         }
 
-        config(['services.enablebanking.app_id' => 'x', 'services.enablebanking.key_path' => $this->keyPath.'.missing']);
+        config(['services.enablebanking.app_id' => 'x', 'services.enablebanking.key_path' => $this->enableBankingKeyPath.'.missing']);
         try {
             $this->client()->jwt();
             $this->fail('Expected LogicException.');

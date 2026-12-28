@@ -1,0 +1,187 @@
+<?php
+
+namespace App\Http\Controllers;
+
+use App\Banking\BankAccountData;
+use App\Banking\BankCatalog;
+use App\Banking\EnableBankingClient;
+use App\Banking\EnableBankingException;
+use App\Enums\ConnectionStatus;
+use App\Http\Requests\StartLinkRequest;
+use App\Models\Account;
+use App\Models\BankConnection;
+use App\Models\User;
+use Carbon\CarbonImmutable;
+use Illuminate\Http\RedirectResponse;
+use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Log;
+use Illuminate\Support\Str;
+use Inertia\Inertia;
+use Inertia\Response;
+use Symfony\Component\HttpFoundation\Response as BaseResponse;
+
+class BankConnectionController extends Controller
+{
+    public function index(Request $request, BankCatalog $catalog): Response
+    {
+        $user = $request->user();
+        $aspsps = $catalog->tryAll();
+
+        $props = [
+            'banks' => array_map(fn ($a) => ['name' => $a->name, 'country' => $a->country], $aspsps ?? []),
+            'banksUnavailable' => $aspsps === null,
+            'connections' => BankConnection::query()
+                ->where('user_id', $user->id)
+                ->with(['accounts' => fn ($query) => $query->visibleTo($user)->where('user_id', $user->id)->orderBy('id')])
+                ->orderBy('aspsp_name')->orderBy('id')
+                ->get()
+                ->map(fn (BankConnection $c) => [
+                    'id' => $c->id,
+                    'aspsp_name' => $c->aspsp_name,
+                    'aspsp_country' => $c->aspsp_country,
+                    'status' => $c->status->value,
+                    'valid_until' => $c->valid_until?->toIso8601String(),
+                    'last_synced_at' => $c->last_synced_at?->toIso8601String(),
+                    'accounts' => $c->accounts->map(fn (Account $a) => [
+                        'id' => $a->id,
+                        'name' => $a->name,
+                        'iban_last4' => $this->ibanLast4($a->iban),
+                        'currency' => $a->currency,
+                        'is_tracked' => $a->is_tracked,
+                        ...($user->is_admin ? ['is_hidden' => $a->is_hidden] : []),
+                    ])->all(),
+                ])->all(),
+        ];
+
+        if ($user->is_admin) {
+            $props['otherConnections'] = BankConnection::query()
+                ->where('user_id', '!=', $user->id)
+                ->with('user:id,name')
+                ->orderBy('aspsp_name')->orderBy('id')
+                ->get()
+                ->map(fn (BankConnection $c) => [
+                    'owner_name' => $c->user->name,
+                    'aspsp_name' => $c->aspsp_name,
+                    'status' => $c->status->value,
+                    'valid_until' => $c->valid_until?->toIso8601String(),
+                    'last_synced_at' => $c->last_synced_at?->toIso8601String(),
+                ])->all();
+        }
+
+        return Inertia::render('banks/index', $props);
+    }
+
+    public function store(StartLinkRequest $request, EnableBankingClient $client): BaseResponse
+    {
+        $aspsp = $request->aspsp();
+        $state = Str::random(40);
+
+        $url = $client->startAuthorization(
+            $aspsp,
+            CarbonImmutable::now()->addSeconds($aspsp->maximumConsentValiditySeconds - 60),
+            $state,
+            route('banks.callback'),
+        );
+
+        $request->session()->put('bank_link', [$state, $aspsp->name, $aspsp->country]);
+
+        return Inertia::location($url);
+    }
+
+    public function callback(Request $request, EnableBankingClient $client): RedirectResponse
+    {
+        // One-time use on every outcome.
+        $link = $request->session()->pull('bank_link');
+
+        if ($request->query->has('error')) {
+            return $this->failed('A bank nem adott hozzáférést.');
+        }
+
+        $state = $request->query('state');
+        $code = $request->query('code');
+
+        if (! is_array($link) || ! is_string($state) || ! is_string($code) || $code === ''
+            || ! is_string($link[0] ?? null) || ! hash_equals($link[0], $state)) {
+            return $this->failed('Érvénytelen visszatérés a banktól.');
+        }
+
+        try {
+            $session = $client->createSession($code);
+        } catch (EnableBankingException $e) {
+            Log::warning('Bank session creation failed', ['http_status' => $e->httpStatus, 'error_code' => $e->errorCode]);
+
+            return $this->failed('A bankkapcsolat létrehozása nem sikerült.');
+        }
+
+        /** @var User $user */
+        $user = $request->user();
+        [, $bankName, $bankCountry] = $link;
+
+        DB::transaction(function () use ($user, $session, $bankName, $bankCountry): void {
+            $connection = BankConnection::query()->updateOrCreate(
+                ['user_id' => $user->id, 'aspsp_name' => $bankName, 'aspsp_country' => $bankCountry],
+                [
+                    'session_id' => $session->sessionId,
+                    'valid_until' => $session->validUntil,
+                    'status' => ConnectionStatus::Active,
+                    'consecutive_failures' => 0,
+                    'last_error' => null,
+                    'reminded_10_at' => null,
+                    'reminded_3_at' => null,
+                    'expired_notified_at' => null,
+                ],
+            );
+
+            foreach ($session->accounts as $data) {
+                $this->upsertAccount($user, $connection, $data);
+            }
+        });
+
+        Inertia::flash('toast', ['type' => 'success', 'message' => 'Bankkapcsolat rendben.']);
+
+        return to_route('banks.index');
+    }
+
+    private function upsertAccount(User $user, BankConnection $connection, BankAccountData $data): void
+    {
+        $account = Account::query()->where('identification_hash', $data->identificationHash)->first();
+
+        if ($account) {
+            // Owner, name, flags and dates stay as the owner set them.
+            $account->update([
+                'provider_uid' => $data->uid,
+                'bank_connection_id' => $connection->id,
+                'iban' => $data->iban,
+                'currency' => $data->currency,
+            ]);
+
+            return;
+        }
+
+        Account::create([
+            'user_id' => $user->id,
+            'bank_connection_id' => $connection->id,
+            'identification_hash' => $data->identificationHash,
+            'provider_uid' => $data->uid,
+            'iban' => $data->iban,
+            'name' => filled($data->name) ? $data->name : "{$connection->aspsp_name} számla",
+            'currency' => $data->currency,
+            'is_tracked' => true,
+        ]);
+    }
+
+    private function failed(string $message): RedirectResponse
+    {
+        Inertia::flash('toast', ['type' => 'error', 'message' => $message]);
+
+        return to_route('banks.index');
+    }
+
+    private function ibanLast4(?string $iban): ?string
+    {
+        $compact = preg_replace('/\s+/', '', (string) $iban);
+
+        return $compact === '' ? null : substr($compact, -4);
+    }
+}

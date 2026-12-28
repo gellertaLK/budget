@@ -1,5 +1,5 @@
 import { Link, usePage } from '@inertiajs/react';
-import { House, Users } from 'lucide-react';
+import { House, Landmark, Users } from 'lucide-react';
 import AppLogo from '@/components/app-logo';
 import { NavMain } from '@/components/nav-main';
 import { NavUser } from '@/components/nav-user';
@@ -13,6 +13,7 @@ import {
     SidebarMenuItem,
 } from '@/components/ui/sidebar';
 import { home } from '@/routes';
+import { index as banksIndex } from '@/routes/banks';
 import { index as usersIndex } from '@/routes/admin/users';
 import type { NavItem } from '@/types';
 
@@ -21,6 +22,11 @@ const mainNavItems: NavItem[] = [
         title: 'Kezdőlap',
         href: home(),
         icon: House,
+    },
+    {
+        title: 'Bankok',
+        href: banksIndex(),
+        icon: Landmark,
     },
 ];
 

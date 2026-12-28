@@ -1,9 +1,16 @@
 <?php
 
+use App\Http\Controllers\AccountController;
+use App\Http\Controllers\BankConnectionController;
 use Illuminate\Support\Facades\Route;
 
 Route::middleware('auth')->group(function () {
     Route::inertia('/', 'home')->name('home');
+
+    Route::get('banks', [BankConnectionController::class, 'index'])->name('banks.index');
+    Route::post('banks', [BankConnectionController::class, 'store'])->name('banks.store');
+    Route::get('bank/callback', [BankConnectionController::class, 'callback'])->name('banks.callback');
+    Route::patch('accounts/{account}', [AccountController::class, 'update'])->name('accounts.update');
 });
 
 require __DIR__.'/settings.php';
