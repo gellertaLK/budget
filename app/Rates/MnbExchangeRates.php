@@ -5,6 +5,7 @@ namespace App\Rates;
 use App\Models\ExchangeRate;
 use Carbon\CarbonImmutable;
 use Illuminate\Http\Client\ConnectionException;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Http;
 use RuntimeException;
 use SimpleXMLElement;
@@ -27,12 +28,24 @@ class MnbExchangeRates implements ExchangeRates
             return '1';
         }
 
-        $rate = $this->stored($currency, $date);
+        $exact = $this->stored($currency, $date, exact: true);
 
-        if ($rate === null) {
-            $this->fetchAndStore($currency, $date);
-            $rate = $this->stored($currency, $date);
+        if ($exact !== null) {
+            return $exact;
         }
+
+        $marker = 'mnb-rates:complete:'.$date->format('Y-m-d');
+
+        if (! Cache::get($marker, false)) {
+            $this->fetchAndStore($currency, $date);
+
+            // Today's fixing may not be published yet, so only past days count as complete.
+            if ($date->lt(CarbonImmutable::now('Europe/Budapest')->startOfDay())) {
+                Cache::forever($marker, true);
+            }
+        }
+
+        $rate = $this->stored($currency, $date);
 
         if ($rate === null) {
             throw new RuntimeException("No MNB rate for {$currency} on {$date->toDateString()}");
@@ -41,12 +54,12 @@ class MnbExchangeRates implements ExchangeRates
         return $rate;
     }
 
-    private function stored(string $currency, CarbonImmutable $date): ?string
+    private function stored(string $currency, CarbonImmutable $date, bool $exact = false): ?string
     {
         $row = ExchangeRate::query()
             ->where('currency', $currency)
             ->whereDate('rate_on', '<=', $date->toDateString())
-            ->whereDate('rate_on', '>=', $date->subDays(self::WINDOW_DAYS)->toDateString())
+            ->whereDate('rate_on', '>=', $exact ? $date->toDateString() : $date->subDays(self::WINDOW_DAYS)->toDateString())
             ->orderByDesc('rate_on')
             ->first();
 

@@ -80,6 +80,7 @@ class MnbExchangeRatesTest extends TestCase
 
     public function test_stores_every_returned_rate_and_overlapping_fetches_are_idempotent(): void
     {
+        $this->travelTo(CarbonImmutable::parse('2027-02-15 12:00', 'Europe/Budapest'));
         $this->fakeMnb([
             '<Day date="2027-01-07"><Rate unit="1" curr="EUR">391,00</Rate><Rate unit="1" curr="USD">370,50</Rate></Day>',
             '<Day date="2027-01-08"><Rate unit="1" curr="EUR">392,15</Rate></Day>',
@@ -123,5 +124,39 @@ class MnbExchangeRatesTest extends TestCase
             $this->assertStringContainsString('2027-01-08', $e->getMessage());
             $this->assertStringNotContainsString('SECRET-BODY', $e->getMessage());
         }
+    }
+
+    public function test_stale_stored_rate_does_not_shadow_the_booking_day(): void
+    {
+        $this->travelTo(CarbonImmutable::parse('2027-01-20 12:00', 'Europe/Budapest'));
+        ExchangeRate::create(['rate_on' => '2027-01-08', 'currency' => 'EUR', 'huf_per_unit' => '392.150000']);
+        $this->fakeMnb(['<Day date="2027-01-12"><Rate unit="1" curr="EUR">395,10</Rate></Day>']);
+
+        $this->assertSame('395.100000', $this->rates()->hufPerUnit('EUR', CarbonImmutable::parse('2027-01-12')));
+        Http::assertSentCount(1);
+    }
+
+    public function test_past_weekend_is_fetched_once_then_marked_complete(): void
+    {
+        $this->travelTo(CarbonImmutable::parse('2027-01-15 12:00', 'Europe/Budapest'));
+        $this->fakeMnb(['<Day date="2027-01-08"><Rate unit="1" curr="EUR">392,15</Rate></Day>']);
+        $sunday = CarbonImmutable::parse('2027-01-10');
+
+        $this->assertSame('392.150000', $this->rates()->hufPerUnit('EUR', $sunday));
+        $this->assertSame('392.150000', $this->rates()->hufPerUnit('EUR', $sunday));
+
+        Http::assertSentCount(1);
+    }
+
+    public function test_today_is_never_marked_complete(): void
+    {
+        $this->travelTo(CarbonImmutable::parse('2027-01-12 09:00', 'Europe/Budapest'));
+        $this->fakeMnb(['<Day date="2027-01-11"><Rate unit="1" curr="EUR">394,00</Rate></Day>']);
+        $today = CarbonImmutable::parse('2027-01-12');
+
+        $this->assertSame('394.000000', $this->rates()->hufPerUnit('EUR', $today));
+        $this->assertSame('394.000000', $this->rates()->hufPerUnit('EUR', $today));
+
+        Http::assertSentCount(2);
     }
 }
