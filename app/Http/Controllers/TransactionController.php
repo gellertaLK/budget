@@ -69,8 +69,9 @@ class TransactionController extends Controller
                 ])
                 ->values(),
             'categories' => CategoryTree::options(),
-            'users' => User::query()->where('is_active', true)->orderBy('name')->get(['id', 'name'])
-                ->map(fn (User $u) => ['id' => $u->id, 'name' => $u->name])->values(),
+            // Everyone, inactive too: a part may still name an inactive beneficiary. Two-person household, names are not secret.
+            'users' => User::query()->orderBy('name')->get(['id', 'name', 'is_active'])
+                ->map(fn (User $u) => ['id' => $u->id, 'name' => $u->name, 'is_active' => $u->is_active])->values(),
             'transactions' => $this->rows($transactions, $user),
             'totals' => ['spending_huf_minor' => $this->spending($user, $inScope)],
         ]);

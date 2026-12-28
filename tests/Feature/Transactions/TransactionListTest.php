@@ -181,10 +181,13 @@ class TransactionListTest extends TestCase
         $this->assertSame($food->id, $props['categories'][0]['id']);
         $this->assertArrayHasKey('children', $props['categories'][0]);
         $this->assertEqualsCanonicalizing(
-            [['id' => $this->admin->id, 'name' => $this->admin->name], ['id' => $this->member->id, 'name' => $this->member->name]],
+            [
+                ['id' => $this->admin->id, 'name' => $this->admin->name, 'is_active' => true],
+                ['id' => $this->member->id, 'name' => $this->member->name, 'is_active' => true],
+                ['id' => $inactive->id, 'name' => $inactive->name, 'is_active' => false],
+            ],
             $props['users'],
         );
-        $this->assertNotContains($inactive->id, array_column($props['users'], 'id'));
     }
 
     public function test_member_rows_carry_only_visible_parts_without_ids_sort_or_flags(): void

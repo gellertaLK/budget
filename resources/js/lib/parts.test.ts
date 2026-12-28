@@ -1,5 +1,10 @@
 import { describe, expect, it } from 'vitest';
-import { formatForintInput, parseForint, remainder } from './parts';
+import {
+    beneficiaryName,
+    formatForintInput,
+    parseForint,
+    remainder,
+} from './parts';
 
 describe('parseForint', () => {
     it('reads spaces, a decimal comma and a decimal point', () => {
@@ -59,5 +64,25 @@ describe('remainder', () => {
         expect(remainder(-10000, [-3000, -2000])).toBe(-5000);
         expect(remainder(-10000, [2000])).toBe(-12000);
         expect(remainder(5000, [-1000])).toBe(6000);
+    });
+});
+
+describe('beneficiaryName', () => {
+    const users = [
+        { id: 1, name: 'Anna', is_active: true },
+        { id: 2, name: 'Béla', is_active: false },
+    ];
+
+    it('is null for közös', () => {
+        expect(beneficiaryName(null, users)).toBeNull();
+    });
+
+    it('resolves active and inactive users by name', () => {
+        expect(beneficiaryName(1, users)).toBe('Anna');
+        expect(beneficiaryName(2, users)).toBe('Béla');
+    });
+
+    it('falls back only for an id that is not in the list', () => {
+        expect(beneficiaryName(9, users)).toBe('ismeretlen');
     });
 });

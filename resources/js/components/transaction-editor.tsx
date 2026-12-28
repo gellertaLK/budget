@@ -16,7 +16,13 @@ import {
 import { useIsMobile } from '@/hooks/use-mobile';
 import { formatDate } from '@/lib/format-date';
 import { formatHuf } from '@/lib/money';
-import { formatForintInput, parseForint, remainder } from '@/lib/parts';
+import {
+    beneficiaryName,
+    formatForintInput,
+    parseForint,
+    remainder,
+    type UserOption,
+} from '@/lib/parts';
 import { cn } from '@/lib/utils';
 import { create as createRule } from '@/routes/admin/rules';
 import { update } from '@/routes/transactions/parts';
@@ -29,8 +35,6 @@ type CategoryLeaf = {
 };
 
 export type CategoryOption = CategoryLeaf & { children: CategoryLeaf[] };
-
-export type UserOption = { id: number; name: string };
 
 export type RowPart = {
     amount_huf_minor: number;
@@ -70,18 +74,6 @@ const MAX_PARTS = 10;
 
 const controlClass =
     'h-11 w-full min-w-0 rounded-md border border-input bg-background px-3 text-base shadow-xs disabled:cursor-not-allowed disabled:opacity-50';
-
-/** Name of a part's beneficiary, `null` for "közös". */
-export function beneficiaryName(
-    id: number | null,
-    users: UserOption[],
-): string | null {
-    if (id === null) {
-        return null;
-    }
-
-    return users.find((user) => user.id === id)?.name ?? 'ismeretlen';
-}
 
 function findCategory(
     categories: CategoryOption[],
@@ -477,14 +469,21 @@ function EditorForm({
                                         }
                                     >
                                         <option value="">Közös</option>
-                                        {users.map((user) => (
-                                            <option
-                                                key={user.id}
-                                                value={user.id}
-                                            >
-                                                {user.name}
-                                            </option>
-                                        ))}
+                                        {users
+                                            .filter(
+                                                (user) =>
+                                                    user.is_active ||
+                                                    user.id ===
+                                                        draft.beneficiaryId,
+                                            )
+                                            .map((user) => (
+                                                <option
+                                                    key={user.id}
+                                                    value={user.id}
+                                                >
+                                                    {user.name}
+                                                </option>
+                                            ))}
                                         {draft.beneficiaryId !== null &&
                                             !known && (
                                                 <option

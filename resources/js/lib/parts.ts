@@ -36,3 +36,17 @@ export function formatForintInput(minor: number): string {
 export function remainder(total: number, others: number[]): number {
     return others.reduce((left, amount) => left - amount, total);
 }
+
+export type UserOption = { id: number; name: string; is_active: boolean };
+
+/** Name of a part's beneficiary, `null` for "közös". Inactive users keep their name. */
+export function beneficiaryName(
+    id: number | null,
+    users: UserOption[],
+): string | null {
+    if (id === null) {
+        return null;
+    }
+
+    return users.find((user) => user.id === id)?.name ?? 'ismeretlen';
+}

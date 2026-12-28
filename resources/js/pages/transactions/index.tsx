@@ -4,14 +4,13 @@ import { useState } from 'react';
 import Heading from '@/components/heading';
 import { Badge } from '@/components/ui/badge';
 import TransactionEditor, {
-    beneficiaryName,
     type CategoryOption,
     type EditorRow,
-    type UserOption,
 } from '@/components/transaction-editor';
 import { Button } from '@/components/ui/button';
 import { formatDate } from '@/lib/format-date';
 import { formatHuf, formatMoney } from '@/lib/money';
+import { beneficiaryName, type UserOption } from '@/lib/parts';
 import { cn } from '@/lib/utils';
 import { hide, index } from '@/routes/transactions';
 
