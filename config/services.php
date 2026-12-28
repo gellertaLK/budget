@@ -35,4 +35,10 @@ return [
         ],
     ],
 
+    'enablebanking' => [
+        'base_url' => env('ENABLE_BANKING_BASE_URL', 'https://api.enablebanking.com'),
+        'app_id' => env('ENABLE_BANKING_APP_ID'),
+        'key_path' => env('ENABLE_BANKING_KEY_PATH'),
+    ],
+
 ];
