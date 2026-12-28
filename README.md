@@ -122,3 +122,20 @@ A bankadatokat az Enable Banking szolgáltatja (PSD2). A beállítás egyszeri, 
 6. **Megújítás:** a bank hozzáférése 90–180 naponként lejár. Ilyenkor az alkalmazás „Bankok” oldalán újra be kell kötni a kapcsolatot.
 7. **Szinkron figyelése:** naponta kétszer fut, 06:00-kor és 18:00-kor. A futás kimenete (az összegző `N kapcsolat, M új tétel, K hiba` sor és a hibakódok) a scheduler konténer naplójába kerül: `docker compose -f deploy/budget/compose.yml logs --since 24h scheduler`. A `journalctl -u budget-update` csak a telepítések naplója, a szinkroné nem. Kézi futtatás: `docker compose -f deploy/budget/compose.yml exec scheduler php artisan budget:sync`.
 8. **PSD2-korlát:** számlánként naponta legfeljebb 4 felügyelet nélküli lekérés engedélyezett. A napi két futás ez alatt marad.
+
+## Besorolás
+
+Minden bankszinkron után az automatika ebben a sorrendben fut:
+
+1. **Átvezetés-felismerés:** a saját számlák közti mozgások párját megtalálja, és átvezetésnek jelöli.
+2. **Szabályok:** sorrendben haladnak, az első illeszkedő nyer.
+3. **Tanulás:** ugyanannak a partnernek a legutóbbi kézi besorolását követi.
+4. **Ami marad,** besorolatlan.
+
+Az automatika csak az egyrészes, besorolatlan vagy automatikusan besorolt tételekhez nyúl. A kézzel besorolt és a megosztott tételeket, valamint az átvezetések két oldalát sosem írja felül.
+
+Újrafuttatás: `php artisan budget:categorize` (élesben a `scheduler` vagy az `app` konténerben, mint a fenti parancsok: `docker compose -f deploy/budget/compose.yml exec scheduler php artisan budget:categorize`).
+
+Az „Elrejtés” szabály csak az admin saját számláin hat, a családtag számláin soha. A szabály törlése nem teszi újra láthatóvá azt, amit már elrejtett.
+
+Használatban lévő kategória törlésekor az alkalmazás megkérdezi, hová kerüljenek a tételei és a szabályai (csak azonos típusú kategóriába), majd újra lefuttatja az automatikát.
