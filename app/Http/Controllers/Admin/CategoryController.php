@@ -8,6 +8,7 @@ use App\Http\Controllers\Controller;
 use App\Http\Requests\Admin\CategoryRequest;
 use App\Models\Category;
 use App\Support\CategoryTree;
+use App\Support\SortOrder;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -18,8 +19,6 @@ use Inertia\Response;
 
 class CategoryController extends Controller
 {
-    private const int SORT_STEP = 10;
-
     public function index(): Response
     {
         $categories = Category::query()->withCount(['parts', 'rules'])->orderBy('sort')->orderBy('id')->get()
@@ -134,41 +133,14 @@ class CategoryController extends Controller
     {
         $direction = $request->validate(['direction' => ['required', Rule::in(['up', 'down'])]])['direction'];
 
-        DB::transaction(function () use ($category, $direction) {
-            $siblings = Category::query()->where('parent_id', $category->parent_id)
-                ->orderBy('sort')->orderBy('id')->lockForUpdate()->get()->values();
-
-            $from = $siblings->search(fn (Category $sibling) => $sibling->is($category));
-            $to = $direction === 'up' ? $from - 1 : $from + 1;
-
-            if ($from === false || ! isset($siblings[$to])) {
-                return;
-            }
-
-            [$a, $b] = [$siblings[$from], $siblings[$to]];
-
-            if ($a->sort === $b->sort) {
-                // Ties leave nothing to swap, so number the whole level in its new order.
-                $order = $siblings->all();
-                [$order[$from], $order[$to]] = [$b, $a];
-                foreach ($order as $position => $sibling) {
-                    $sibling->update(['sort' => ($position + 1) * self::SORT_STEP]);
-                }
-
-                return;
-            }
-
-            [$sortA, $sortB] = [$a->sort, $b->sort];
-            $a->update(['sort' => $sortB]);
-            $b->update(['sort' => $sortA]);
-        });
+        SortOrder::move(Category::query()->where('parent_id', $category->parent_id), $category, $direction);
 
         return back();
     }
 
     private function nextSort(?int $parentId): int
     {
-        return ((int) Category::query()->where('parent_id', $parentId)->max('sort')) + self::SORT_STEP;
+        return ((int) Category::query()->where('parent_id', $parentId)->max('sort')) + SortOrder::STEP;
     }
 
     /**

@@ -1,0 +1,281 @@
+<?php
+
+namespace Tests\Feature\Admin;
+
+use App\Enums\CategorizedBy;
+use App\Enums\CategoryType;
+use App\Enums\DefaultBeneficiary;
+use App\Enums\RuleBeneficiary;
+use App\Models\Account;
+use App\Models\CategorizationRule;
+use App\Models\Category;
+use App\Models\Transaction;
+use App\Models\TransactionPart;
+use App\Models\User;
+use Illuminate\Foundation\Testing\RefreshDatabase;
+use Inertia\Testing\AssertableInertia as Assert;
+use Tests\TestCase;
+
+class RuleAdminTest extends TestCase
+{
+    use RefreshDatabase;
+
+    private function admin(): User
+    {
+        return User::factory()->admin()->create();
+    }
+
+    private function expense(string $name = 'Élelmiszer', DefaultBeneficiary $default = DefaultBeneficiary::Shared): Category
+    {
+        return Category::factory()->create([
+            'name' => $name, 'type' => CategoryType::Expense, 'default_beneficiary' => $default, 'sort' => 10,
+        ]);
+    }
+
+    /** @param array<string, mixed> $overrides */
+    private function payload(Category $category, array $overrides = []): array
+    {
+        return [
+            'field' => 'counterparty',
+            'operator' => 'contains',
+            'pattern' => 'LIDL',
+            'account_id' => null,
+            'direction' => null,
+            'amount_min' => '',
+            'amount_max' => '',
+            'category_id' => $category->id,
+            'beneficiary' => null,
+            'beneficiary_user_id' => null,
+            'hides' => false,
+            ...$overrides,
+        ];
+    }
+
+    private function uncategorizedItem(Account $account, string $name, int $amount = -250000): Transaction
+    {
+        $transaction = Transaction::factory()->forAccount($account)->create([
+            'counterparty_name' => $name,
+            'counterparty_key' => strtoupper(strtok($name, ' ')),
+            'amount_minor' => $amount,
+            'amount_huf_minor' => $amount,
+        ]);
+        TransactionPart::factory()->create([
+            'transaction_id' => $transaction->id, 'amount_huf_minor' => $amount, 'category_id' => null,
+        ]);
+
+        return $transaction;
+    }
+
+    public function test_member_gets_403_on_every_rule_route(): void
+    {
+        $member = User::factory()->create();
+        $rule = CategorizationRule::factory()->create();
+        $category = $rule->category;
+
+        $this->actingAs($member);
+
+        $this->get(route('admin.rules.index'))->assertForbidden();
+        $this->get(route('admin.rules.create'))->assertForbidden();
+        $this->post(route('admin.rules.store'), $this->payload($category))->assertForbidden();
+        $this->get(route('admin.rules.edit', $rule))->assertForbidden();
+        $this->put(route('admin.rules.update', $rule), $this->payload($category))->assertForbidden();
+        $this->patch(route('admin.rules.move', $rule), ['direction' => 'down'])->assertForbidden();
+        $this->delete(route('admin.rules.destroy', $rule))->assertForbidden();
+
+        $this->assertModelExists($rule);
+        $this->assertSame(1, CategorizationRule::query()->count());
+    }
+
+    public function test_member_props_never_carry_rules(): void
+    {
+        $admin = $this->admin();
+        $member = User::factory()->create();
+        $category = $this->expense();
+        CategorizationRule::factory()->create(['pattern' => 'TITKOSMINTA', 'category_id' => $category->id, 'hides' => true]);
+        $account = Account::factory()->create(['user_id' => $member->id]);
+        $this->uncategorizedItem($account, 'Valami Bolt');
+
+        $this->actingAs($member)->get(route('transactions.index'))
+            ->assertOk()
+            ->assertInertia(fn (Assert $page) => $page->component('transactions/index'));
+
+        $props = json_encode($this->actingAs($member)->get(route('transactions.index'))->viewData('page')['props']);
+        $this->assertStringNotContainsString('TITKOSMINTA', $props);
+        $this->assertStringNotContainsString('hides', $props);
+        $this->assertStringNotContainsString('pattern', $props);
+        $this->assertStringNotContainsString('rules', $props);
+
+        // The admin's own list does carry them.
+        $this->actingAs($admin)->get(route('admin.rules.index'))
+            ->assertInertia(fn (Assert $page) => $page->component('admin/rules/index')->has('rules', 1));
+    }
+
+    public function test_store_validates(): void
+    {
+        $admin = $this->admin();
+        $category = $this->expense();
+        $account = Account::factory()->create();
+        $user = User::factory()->create();
+
+        $post = fn (array $overrides) => $this->actingAs($admin)->post(route('admin.rules.store'), $this->payload($category, $overrides));
+
+        $post(['pattern' => ''])->assertSessionHasErrors('pattern');
+        $post(['pattern' => '   '])->assertSessionHasErrors('pattern');
+        $post(['pattern' => str_repeat('a', 101)])->assertSessionHasErrors('pattern');
+        $post(['amount_min' => '500', 'amount_max' => '100'])->assertSessionHasErrors('amount_min');
+        $post(['amount_min' => 'abc'])->assertSessionHasErrors('amount_min');
+        $post(['amount_max' => '-5'])->assertSessionHasErrors('amount_max');
+        $post(['beneficiary' => 'user', 'beneficiary_user_id' => null])->assertSessionHasErrors('beneficiary_user_id');
+        $post(['beneficiary' => 'user', 'beneficiary_user_id' => 999999])->assertSessionHasErrors('beneficiary_user_id');
+        $post(['account_id' => 999999])->assertSessionHasErrors('account_id');
+        $post(['category_id' => 999999])->assertSessionHasErrors('category_id');
+        $post(['field' => 'bogus'])->assertSessionHasErrors('field');
+        $this->assertSame(0, CategorizationRule::query()->count());
+
+        // A user id is ignored unless the beneficiary is a user; a trimmed pattern and forint inputs are stored.
+        $post([
+            'pattern' => '  LIDL  ', 'account_id' => $account->id, 'direction' => 'debit', 'amount_min' => '1 234,5',
+            'amount_max' => '10 000', 'beneficiary' => 'shared', 'beneficiary_user_id' => $user->id,
+        ])->assertSessionHasNoErrors()->assertRedirect(route('admin.rules.index'));
+
+        $rule = CategorizationRule::query()->sole();
+        $this->assertSame('LIDL', $rule->pattern);
+        $this->assertSame(123450, $rule->amount_min_huf_minor);
+        $this->assertSame(1000000, $rule->amount_max_huf_minor);
+        $this->assertSame(RuleBeneficiary::Shared, $rule->beneficiary);
+        $this->assertNull($rule->beneficiary_user_id);
+        $this->assertSame($account->id, $rule->account_id);
+
+        $post(['pattern' => 'COOP', 'beneficiary' => 'user', 'beneficiary_user_id' => $user->id])->assertSessionHasNoErrors();
+        $second = CategorizationRule::query()->where('pattern', 'COOP')->sole();
+        $this->assertSame($user->id, $second->beneficiary_user_id);
+        $this->assertGreaterThan($rule->sort, $second->sort);
+        $this->assertNull($second->amount_min_huf_minor);
+    }
+
+    public function test_saving_a_rule_recategorizes_and_reports_the_count(): void
+    {
+        $admin = $this->admin();
+        $category = $this->expense();
+        $account = Account::factory()->create(['user_id' => $admin->id]);
+        $first = $this->uncategorizedItem($account, 'LIDL Budapest');
+        $second = $this->uncategorizedItem($account, 'LIDL Szeged');
+        $this->uncategorizedItem($account, 'Másik Bolt');
+
+        $this->actingAs($admin)->post(route('admin.rules.store'), $this->payload($category))
+            ->assertRedirect(route('admin.rules.index'))
+            ->assertInertiaFlash('toast', ['type' => 'success', 'message' => 'Szabály mentve, 2 tétel besorolva.']);
+
+        foreach ([$first, $second] as $transaction) {
+            $part = $transaction->parts()->sole();
+            $this->assertSame($category->id, $part->category_id);
+            $this->assertSame(CategorizedBy::Rule, $part->categorized_by);
+        }
+
+        $rule = CategorizationRule::query()->sole();
+        $other = $this->expense('Egyéb');
+        $this->actingAs($admin)->put(route('admin.rules.update', $rule), $this->payload($other))
+            ->assertInertiaFlash('toast', ['type' => 'success', 'message' => 'Szabály mentve, 2 tétel besorolva.']);
+        $this->assertSame($other->id, $first->parts()->sole()->category_id);
+    }
+
+    public function test_create_prefills_from_a_transaction(): void
+    {
+        $admin = $this->admin();
+        $member = User::factory()->create();
+        $category = $this->expense('Élelmiszer', DefaultBeneficiary::Payer);
+        $account = Account::factory()->create(['user_id' => $admin->id]);
+        $transaction = Transaction::factory()->forAccount($account)->create([
+            'counterparty_name' => 'LIDL Budapest', 'counterparty_key' => 'LIDL',
+        ]);
+        $part = TransactionPart::factory()->create([
+            'transaction_id' => $transaction->id, 'category_id' => $category->id, 'beneficiary_user_id' => null,
+        ]);
+
+        $prefill = fn (string $from) => $this->actingAs($admin)->get(route('admin.rules.create', ['from' => $from]));
+
+        $prefill($transaction->public_id)->assertInertia(fn (Assert $page) => $page
+            ->component('admin/rules/form')
+            ->where('rule', null)
+            ->where('prefill.field', 'counterparty')
+            ->where('prefill.operator', 'contains')
+            ->where('prefill.pattern', 'LIDL')
+            ->where('prefill.category_id', $category->id)
+            ->where('prefill.beneficiary', 'shared')
+            ->where('prefill.beneficiary_user_id', null));
+
+        $part->update(['beneficiary_user_id' => $admin->id]);
+        $prefill($transaction->public_id)->assertInertia(fn (Assert $page) => $page->where('prefill.beneficiary', 'payer'));
+
+        $part->update(['beneficiary_user_id' => $member->id]);
+        $prefill($transaction->public_id)->assertInertia(fn (Assert $page) => $page
+            ->where('prefill.beneficiary', 'user')
+            ->where('prefill.beneficiary_user_id', $member->id));
+
+        // The folded name stands in for an empty key.
+        $transaction->update(['counterparty_key' => null, 'counterparty_name' => 'Kávézó Ősz']);
+        $prefill($transaction->public_id)->assertInertia(fn (Assert $page) => $page->where('prefill.pattern', 'KAVEZO OSZ'));
+
+        // Income, transfer or no category leaves the beneficiary to the category default.
+        $income = Category::factory()->create(['type' => CategoryType::Income, 'default_beneficiary' => null]);
+        $part->update(['category_id' => $income->id, 'beneficiary_user_id' => $member->id]);
+        $prefill($transaction->public_id)->assertInertia(fn (Assert $page) => $page
+            ->where('prefill.category_id', $income->id)->where('prefill.beneficiary', null));
+        $part->update(['category_id' => null, 'beneficiary_user_id' => null]);
+        $prefill($transaction->public_id)->assertInertia(fn (Assert $page) => $page
+            ->where('prefill.category_id', null)->where('prefill.beneficiary', null));
+
+        // A malformed or unknown value gives the empty form.
+        foreach (['not-a-uuid', '2f1f8f6e-0000-4000-8000-000000000000'] as $bad) {
+            $prefill($bad)->assertOk()->assertInertia(fn (Assert $page) => $page->where('prefill', null));
+        }
+        $this->actingAs($admin)->get(route('admin.rules.create'))
+            ->assertInertia(fn (Assert $page) => $page->where('prefill', null));
+    }
+
+    public function test_move_and_destroy_rerun_the_categorizer(): void
+    {
+        $admin = $this->admin();
+        $first = $this->expense('Első');
+        $second = $this->expense('Második');
+        $account = Account::factory()->create(['user_id' => $admin->id]);
+        $item = $this->uncategorizedItem($account, 'LIDL Budapest');
+        $a = CategorizationRule::factory()->create(['sort' => 10, 'pattern' => 'LIDL', 'category_id' => $first->id]);
+        $b = CategorizationRule::factory()->create(['sort' => 20, 'pattern' => 'LIDL', 'category_id' => $second->id]);
+
+        $this->actingAs($admin)->put(route('admin.rules.update', $a), $this->payload($first))->assertSessionHasNoErrors();
+        $this->assertSame($first->id, $item->parts()->sole()->category_id);
+
+        $this->actingAs($admin)->patch(route('admin.rules.move', $b), ['direction' => 'up'])->assertRedirect();
+        $this->assertSame(10, $b->fresh()->sort);
+        $this->assertSame(20, $a->fresh()->sort);
+        $this->assertSame($second->id, $item->parts()->sole()->category_id);
+
+        $this->actingAs($admin)->patch(route('admin.rules.move', $b), ['direction' => 'up'])->assertRedirect();
+        $this->assertSame(10, $b->fresh()->sort);
+        $this->actingAs($admin)->patch(route('admin.rules.move', $b), ['direction' => 'sideways'])->assertSessionHasErrors('direction');
+
+        $this->actingAs($admin)->delete(route('admin.rules.destroy', $b))
+            ->assertRedirect(route('admin.rules.index'))
+            ->assertInertiaFlash('toast', ['type' => 'success', 'message' => 'Szabály törölve.']);
+        $this->assertModelMissing($b);
+        $this->assertSame($first->id, $item->parts()->sole()->category_id);
+
+        $this->actingAs($admin)->delete(route('admin.rules.destroy', $a));
+        $part = $item->parts()->sole();
+        $this->assertNull($part->category_id);
+        $this->assertNull($part->categorized_by);
+    }
+
+    public function test_edit_shows_the_rule_with_forint_inputs(): void
+    {
+        $admin = $this->admin();
+        $rule = CategorizationRule::factory()->create(['amount_min_huf_minor' => 123450, 'amount_max_huf_minor' => 500000]);
+
+        $this->actingAs($admin)->get(route('admin.rules.edit', $rule))->assertInertia(fn (Assert $page) => $page
+            ->component('admin/rules/form')
+            ->where('rule.amount_min', '1234,5')
+            ->where('rule.amount_max', '5000')
+            ->has('categories')->has('accounts')->has('users'));
+    }
+}

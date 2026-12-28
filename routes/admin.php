@@ -1,6 +1,7 @@
 <?php
 
 use App\Http\Controllers\Admin\CategoryController;
+use App\Http\Controllers\Admin\RuleController;
 use App\Http\Controllers\Admin\UserController;
 use Illuminate\Support\Facades\Route;
 
@@ -18,4 +19,12 @@ Route::prefix('admin')->name('admin.')->middleware(['auth', 'admin'])->group(fun
     Route::put('categories/{category}', [CategoryController::class, 'update'])->name('categories.update');
     Route::delete('categories/{category}', [CategoryController::class, 'destroy'])->name('categories.destroy');
     Route::patch('categories/{category}/move', [CategoryController::class, 'move'])->name('categories.move');
+
+    Route::get('rules', [RuleController::class, 'index'])->name('rules.index');
+    Route::get('rules/create', [RuleController::class, 'create'])->name('rules.create');
+    Route::post('rules', [RuleController::class, 'store'])->name('rules.store');
+    Route::get('rules/{rule}/edit', [RuleController::class, 'edit'])->whereNumber('rule')->name('rules.edit');
+    Route::put('rules/{rule}', [RuleController::class, 'update'])->whereNumber('rule')->name('rules.update');
+    Route::delete('rules/{rule}', [RuleController::class, 'destroy'])->whereNumber('rule')->name('rules.destroy');
+    Route::patch('rules/{rule}/move', [RuleController::class, 'move'])->whereNumber('rule')->name('rules.move');
 });
