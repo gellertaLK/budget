@@ -89,7 +89,8 @@
 - Consumes: `Category` (`parent_id`, `name`, `type`, `default_beneficiary`, `system_key`, `sort`), `CategoryType`, `DefaultBeneficiary`.
 - Produces:
     - `CategoryTree::options(): list<array{id: int, name: string, type: string, children: list<array{id: int, name: string, type: string}>}>`: top-level categories by `sort`, each with its children by `sort`. Later tasks pass it as the `categories` prop to every page with a category picker.
-    - Routes `admin.categories.index` (GET `admin/categories`), `admin.categories.store` (POST), `admin.categories.update` (PUT `admin/categories/{category}`), `admin.categories.destroy` (DELETE), `admin.categories.move` (PATCH `admin/categories/{category}/move`, body `direction`: `up` or `down`).
+    - Routes `admin.categories.index` (GET `admin/categories`), `admin.categories.store` (POST), `admin.categories.update` (PUT `admin/categories/{category}`), `admin.categories.destroy` (DELETE, body `move_to`: nullable category id), `admin.categories.move` (PATCH `admin/categories/{category}/move`, body `direction`: `up` or `down`).
+    - On the index page every category row carries `parts_count`; Task 3 adds `rules_count`.
 
 - [ ] **Step 1: Write the failing tests** in `CategoryAdminTest`:
     - `test_admin_sees_the_tree_and_member_gets_403`
@@ -99,13 +100,16 @@
     - `test_name_is_unique_among_siblings`: case-insensitive, after trimming.
     - `test_changing_a_parent_type_changes_its_children`.
     - `test_system_categories_keep_type_and_place_and_cannot_be_deleted`: `income` and `transfer` may be renamed. A type or parent change → 422. Delete → 422.
-    - `test_a_category_in_use_cannot_be_deleted`: used by a part, a rule (after Task 3; for now a part) or a child → 422 with message „Használatban van, nem törölhető.” An unused one is deleted.
+    - `test_a_category_with_children_cannot_be_deleted`: → 422 with message „Előbb az alkategóriáit helyezd át vagy töröld.”
+    - `test_a_used_category_needs_a_target_to_be_deleted`: used by a part, no `move_to` → 422 on `move_to` with „Használatban van: válaszd ki, hová kerüljenek a tételei.” The category still exists. An unused one is deleted without `move_to`, toast „Kategória törölve.”
+    - `test_delete_target_must_be_another_category_of_the_same_type`: the category itself, a missing id, or an income category for an expense one → 422 on `move_to` with „Ugyanilyen típusú, másik kategóriát válassz.” A child or a parent of the same type is accepted.
+    - `test_deleting_moves_every_part_to_the_target`: a hidden part, a manual part with a beneficiary, and one part of a split transaction all move to the target. Their `is_hidden`, `beneficiary_user_id`, `categorized_by` and amounts are unchanged. The category is gone. Toast „Törölve, 3 tétel áthelyezve ide: {target name}.”
     - `test_move_swaps_sort_with_the_neighbour`: `up` on the first sibling changes nothing.
 - [ ] **Step 2: Run them**, they fail (routes missing).
 - [ ] **Step 3: Implement.**
     - Validation (`CategoryRequest`): `name` required, trimmed, at most 60 characters. `parent_id` nullable and must exist. `type` must be one of `CategoryType`, and is ignored for a child. `default_beneficiary` must be one of `DefaultBeneficiary`.
-    - Delete check: parts, rules (`categorization_rules.category_id`, add it in Task 3) and children. Use `exists()` queries, not a caught FK error.
-    - The page is a mobile-first list. Each row shows the name, type and default („közös” / „aki fizette”), with up/down buttons. Children are indented under their parent. A `Dialog` holds the create/edit form. Delete is in that dialog, behind a confirm. The type select is hidden for children and for system categories.
+    - Delete: system categories and categories with children are refused first. A category is used when parts (and, from Task 3, rules) point to it; check with `exists()` queries, not a caught FK error. Moving and deleting happen in one `DB::transaction`, with the category row locked (`lockForUpdate`). The move is one `UPDATE` of `category_id`; nothing else on the parts changes.
+    - The page is a mobile-first list. Each row shows the name, type and default („közös” / „aki fizette”), with up/down buttons. Children are indented under their parent. A `Dialog` holds the create/edit form. Delete is in that dialog, behind a confirm that says how many items use the category. When any do, the confirm asks „Hová kerüljenek a tételei?” with a select of the other categories of the same type, and its button reads „Áthelyezés és törlés”. The type select is hidden for children and for system categories.
 - [ ] **Step 4: Run the tests**, green. Manual check at 360 px: no horizontal scrolling.
 - [ ] **Step 5: Checks, commit** `feat: category management for the admin`.
 
@@ -183,7 +187,7 @@
 - Modify:
     - `app/Banking/TransferDetector.php`: automatic parts count as unmarked
     - `app/Console/Commands/SyncBanksCommand.php`: runs the categorizer after the transfer detector
-    - `app/Http/Controllers/Admin/CategoryController.php`: the delete check covers rules
+    - `app/Http/Controllers/Admin/CategoryController.php`: deleting moves rules with the parts
 
 **Interfaces:**
 
@@ -234,12 +238,13 @@
     - `test_run_scoped_to_a_counterparty_key_changes_only_that_key`
     - In `TransferDetectorTest`: `test_transfer_detection_overrides_automatic_category`. A leg categorized by a rule, whose peer arrives later, becomes a transfer pair.
     - In the sync command test: the output has a `{n} tétel besorolva` line after `{n} átvezetés`.
+    - In `CategoryAdminTest`: `test_deleting_moves_rules_to_the_target_and_recategorizes`. The deleted category's default is „aki fizette”, the target's is „közös”. It has a rule with beneficiary null, a part that rule categorized, and a manual part paid for its account owner. After delete with `move_to`: the rule points to the target; the rule's part is in the target with beneficiary null; the manual part is in the target and keeps its beneficiary and `manual`. A category used only by a rule also needs `move_to`.
 - [ ] **Step 2: Run them**, they fail.
 - [ ] **Step 3: Implement** the enums, migration, model, factory and `Categorizer`.
     - Do the writes inside one `DB::transaction`, and only update parts whose values change.
     - `TransferDetector`: its candidate filter and `isUnmarked()` accept `categorized_by` in (`rule`, `learned`) as unmarked, alongside null. A detected transfer sets the category and `transfer`, and leaves `is_hidden` as it is.
     - `SyncBanksCommand` calls `Categorizer::run()` after the detector and prints the line.
-    - `CategoryController::destroy` also refuses a category used by a rule; extend its test.
+    - `CategoryController::destroy`: a category used by a rule counts as used. Its rules are re-pointed to `move_to` in the same transaction as the parts, keeping their `sort`. After the commit it calls `Categorizer::run()`, so automatic parts follow the target's default beneficiary. The index rows get `rules_count`, and the delete confirm names both counts.
 - [ ] **Step 4: Run the tests**, green. Checks, commit `feat: rules and learning categorize new transactions`.
 
 ---

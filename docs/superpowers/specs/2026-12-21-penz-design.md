@@ -220,6 +220,12 @@ Ma ez sehol nincs egyben: a költések öt számlán, négy bankban oszlanak meg
     - **(saját döntés:** a megosztás elejétől beépítve olcsó, utólag drága)
 - **Kategóriák:** kétszintűek, főkategória és alkategória. Az admin szerkesztheti őket.
     - Minden kategóriának típusa van: kiadás, bevétel vagy átvezetés.
+    - **Törlés (a megrendelő kérése, 2026-12-28):**
+        - Ha a kategóriát tételek vagy szabályok használják, az admin a törléskor kiválasztja, hová kerüljenek: egy másik, ugyanilyen típusú kategóriába. A tételek és a szabályok egy lépésben átkerülnek oda.
+        - A tételek elrejtése, „kire ment” jelölése és összege nem változik, és a kézi besorolás kézi marad.
+        - Utána lefut az automatikus besorolás. Így az automatikusan besorolt tételek „kire ment” jelölése az új kategória alapértelmezését követi, ha a szabály nem mond mást.
+        - Alkategóriákkal rendelkező főkategória csak az alkategóriák áthelyezése vagy törlése után törölhető. A Bevétel és az Átvezetés nem törölhető.
+        - **(saját döntés)** A később jövő küszöböket (3. terv) a törléskor ugyanígy kezelni kell.
     - A kiadás-kategóriába sorolt jóváírás visszatérítés, és csökkenti a kategória költését.
 - **Kezdő kategóriák (saját döntés, szerkeszthető):**
     - **Élelmiszer**
