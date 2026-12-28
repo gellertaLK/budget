@@ -16,6 +16,9 @@ use Illuminate\Support\Facades\DB;
  * First pairs a debit with the matching credit on another tracked account (same currency and amount, at most three
  * days apart, IBAN-consistent). Then marks the remaining legs that name a tracked household account by IBAN; such a
  * leg stays open (no peer) so a later run can still pair it with its mirror. Idempotent.
+ *
+ * A leg categorized automatically (by a rule or learning) still counts as unmarked, so a transfer found later
+ * overrides it; manual parts are never touched, and `is_hidden` is never cleared.
  */
 final class TransferDetector
 {
@@ -39,7 +42,9 @@ final class TransferDetector
                 ->has('parts', '=', 1)
                 ->whereHas('parts', fn ($part) => $part->where(function ($q): void {
                     $q->where(fn ($u) => $u->whereNull('category_id')->whereNull('categorized_by'))
-                        ->orWhere(fn ($o) => $o->where('categorized_by', CategorizedBy::Transfer->value));
+                        ->orWhereIn('categorized_by', [
+                            CategorizedBy::Rule->value, CategorizedBy::Learned->value, CategorizedBy::Transfer->value,
+                        ]);
                 }))
                 ->with('parts')
                 ->orderBy('id')
@@ -185,11 +190,15 @@ final class TransferDetector
             && ($creditNames === null || $creditNames === $this->normalise($accounts[$debit->account_id]->iban));
     }
 
+    /** Uncategorized, or categorized automatically (a rule or learning): a transfer overrides those. */
     private function isUnmarked(Transaction $transaction): bool
     {
         $part = $transaction->parts->first();
 
-        return $part instanceof TransactionPart && $part->category_id === null && $part->categorized_by === null;
+        return $part instanceof TransactionPart && (
+            ($part->category_id === null && $part->categorized_by === null)
+            || in_array($part->categorized_by, [CategorizedBy::Rule, CategorizedBy::Learned], true)
+        );
     }
 
     private function isOpen(Transaction $transaction): bool

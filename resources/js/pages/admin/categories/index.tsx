@@ -35,6 +35,7 @@ type CategoryRow = {
     default_beneficiary: Beneficiary | null;
     is_system: boolean;
     parts_count: number;
+    rules_count: number;
 };
 
 type TopCategory = CategoryRow & { children: CategoryRow[] };
@@ -262,7 +263,7 @@ function CategoryForm({
     }
 
     if (category && confirmingDelete) {
-        const used = category.parts_count > 0;
+        const used = category.parts_count > 0 || category.rules_count > 0;
 
         return (
             <>
@@ -270,14 +271,14 @@ function CategoryForm({
                     <DialogTitle>Kategória törlése</DialogTitle>
                     <DialogDescription>
                         {used
-                            ? `${category.parts_count} tétel használja a(z) „${category.name}” kategóriát.`
+                            ? `${category.parts_count} tétel és ${category.rules_count} szabály használja a(z) „${category.name}” kategóriát.`
                             : `Biztosan törlöd a(z) „${category.name}” kategóriát?`}
                     </DialogDescription>
                 </DialogHeader>
 
                 {used && (
                     <div className="grid gap-2">
-                        <Label>Hová kerüljenek a tételei?</Label>
+                        <Label>Hová kerüljenek a tételei és a szabályai?</Label>
                         <Select value={moveTo} onValueChange={setMoveTo}>
                             <SelectTrigger className="w-full">
                                 <SelectValue placeholder="Válassz kategóriát" />

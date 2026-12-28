@@ -30,11 +30,11 @@ class CategoryTree
     }
 
     /**
-     * Whether anything points at the category, so deleting it needs a target to move that to.
+     * Whether anything (a part or a rule) points at the category, so deleting it needs a target to move that to.
      */
     public static function isUsed(Category $category): bool
     {
-        return $category->parts()->exists();
+        return $category->parts()->exists() || $category->rules()->exists();
     }
 
     /**

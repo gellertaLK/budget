@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers\Admin;
 
+use App\Categorization\Categorizer;
 use App\Enums\CategoryType;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Admin\CategoryRequest;
@@ -21,7 +22,7 @@ class CategoryController extends Controller
 
     public function index(): Response
     {
-        $categories = Category::query()->withCount('parts')->orderBy('sort')->orderBy('id')->get()
+        $categories = Category::query()->withCount(['parts', 'rules'])->orderBy('sort')->orderBy('id')->get()
             ->groupBy(fn (Category $category) => $category->parent_id ?? 0);
 
         return Inertia::render('admin/categories/index', [
@@ -72,7 +73,7 @@ class CategoryController extends Controller
         return to_route('admin.categories.index');
     }
 
-    public function destroy(Request $request, Category $category): RedirectResponse
+    public function destroy(Request $request, Category $category, Categorizer $categorizer): RedirectResponse
     {
         $moveTo = $request->filled('move_to') ? $request->integer('move_to') : null;
 
@@ -104,11 +105,20 @@ class CategoryController extends Controller
                 throw ValidationException::withMessages(['move_to' => 'Használatban van: válaszd ki, hová kerüljenek a tételei.']);
             }
 
-            $count = $target ? $category->parts()->update(['category_id' => $target->id]) : 0;
+            $count = 0;
+            if ($target !== null) {
+                $count = $category->parts()->update(['category_id' => $target->id]);
+                $category->rules()->update(['category_id' => $target->id]);
+            }
             $category->delete();
 
             return $target ? ['count' => $count, 'target' => $target->name] : null;
         });
+
+        // Automatic parts now in the target follow its default beneficiary, unless their rule says otherwise.
+        if ($moved !== null) {
+            $categorizer->run();
+        }
 
         Inertia::flash('toast', [
             'type' => 'success',
@@ -173,6 +183,7 @@ class CategoryController extends Controller
             'default_beneficiary' => $category->default_beneficiary?->value,
             'is_system' => $category->system_key !== null,
             'parts_count' => $category->parts_count,
+            'rules_count' => $category->rules_count,
         ];
     }
 }

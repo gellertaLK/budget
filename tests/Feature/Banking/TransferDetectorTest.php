@@ -168,6 +168,38 @@ class TransferDetectorTest extends TestCase
         $this->assertUntouched($credit);
     }
 
+    public function test_transfer_detection_overrides_automatic_category(): void
+    {
+        $admin = User::factory()->create(['is_admin' => true]);
+        $cib = $this->account($admin);
+        $revolut = $this->account($admin, iban: 'HU22222222222222222222222222');
+        $food = Category::factory()->create();
+        $debit = $this->tx($cib, -2000000, '2027-01-08');
+        $this->part($debit)->update([
+            'category_id' => $food->id,
+            'categorized_by' => CategorizedBy::Rule,
+            'beneficiary_user_id' => $admin->id,
+            'is_hidden' => true,
+        ]);
+
+        $this->assertSame(0, $this->detect());
+        $this->assertSame(CategorizedBy::Rule, $this->part($debit)->categorized_by);
+
+        $credit = $this->tx($revolut, 2000000, '2027-01-09');
+        $learned = $this->tx($cib, -1000, '2027-01-09', 'HU22222222222222222222222222');
+        $this->part($learned)->update(['category_id' => $food->id, 'categorized_by' => CategorizedBy::Learned]);
+
+        $this->assertSame(3, $this->detect());
+
+        $this->assertTransfer($debit);
+        $this->assertTransfer($credit);
+        $this->assertTransfer($learned);
+        $this->assertSame($credit->id, $debit->refresh()->transfer_peer_id);
+        $this->assertSame($debit->id, $credit->refresh()->transfer_peer_id);
+        $this->assertTrue($this->part($debit)->is_hidden);
+        $this->assertFalse($this->part($learned)->is_hidden);
+    }
+
     public function test_leg_paired_with_hidden_account_is_hidden_too(): void
     {
         $admin = User::factory()->create(['is_admin' => true]);

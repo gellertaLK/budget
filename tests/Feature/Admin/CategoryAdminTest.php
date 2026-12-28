@@ -5,6 +5,8 @@ namespace Tests\Feature\Admin;
 use App\Enums\CategorizedBy;
 use App\Enums\CategoryType;
 use App\Enums\DefaultBeneficiary;
+use App\Models\Account;
+use App\Models\CategorizationRule;
 use App\Models\Category;
 use App\Models\Transaction;
 use App\Models\TransactionPart;
@@ -284,6 +286,68 @@ class CategoryAdminTest extends TestCase
             $this->assertSame($before[$part->id]->categorized_by, $after->categorized_by);
             $this->assertSame($before[$part->id]->amount_huf_minor, $after->amount_huf_minor);
         }
+    }
+
+    public function test_deleting_moves_rules_to_the_target_and_recategorizes(): void
+    {
+        $doomed = Category::factory()->create([
+            'name' => 'Törlendő', 'type' => CategoryType::Expense, 'default_beneficiary' => DefaultBeneficiary::Payer, 'sort' => 10,
+        ]);
+        $target = $this->expense('Megtartott', sort: 20);
+        $owner = User::factory()->create();
+        $account = Account::factory()->create(['user_id' => $owner->id]);
+        $rule = CategorizationRule::factory()->create([
+            'category_id' => $doomed->id, 'pattern' => 'kis bolt', 'beneficiary' => null, 'sort' => 30,
+        ]);
+        $byRule = $this->usePart($doomed, [
+            'transaction_id' => Transaction::factory()->forAccount($account)->create(['counterparty_name' => 'Kis Bolt'])->id,
+            'beneficiary_user_id' => $owner->id,
+            'categorized_by' => CategorizedBy::Rule,
+        ]);
+        $manual = $this->usePart($doomed, [
+            'transaction_id' => Transaction::factory()->forAccount($account)->create(['counterparty_name' => 'Kis Bolt'])->id,
+            'beneficiary_user_id' => $owner->id,
+            'categorized_by' => CategorizedBy::Manual,
+        ]);
+        $admin = $this->admin();
+
+        $this->actingAs($admin)->get(route('admin.categories.index'))
+            ->assertInertia(fn (Assert $page) => $page
+                ->where('categories.0.parts_count', 2)
+                ->where('categories.0.rules_count', 1)
+                ->where('categories.1.rules_count', 0));
+
+        $this->actingAs($admin)->delete(route('admin.categories.destroy', $doomed), ['move_to' => $target->id])
+            ->assertRedirect(route('admin.categories.index'))
+            ->assertInertiaFlash('toast', ['type' => 'success', 'message' => 'Törölve, 2 tétel áthelyezve ide: Megtartott.']);
+
+        $this->assertModelMissing($doomed);
+        $this->assertSame($target->id, $rule->fresh()->category_id);
+        $this->assertSame(30, $rule->fresh()->sort);
+
+        $byRule->refresh();
+        $this->assertSame($target->id, $byRule->category_id);
+        $this->assertNull($byRule->beneficiary_user_id);
+        $this->assertSame(CategorizedBy::Rule, $byRule->categorized_by);
+
+        $manual->refresh();
+        $this->assertSame($target->id, $manual->category_id);
+        $this->assertSame($owner->id, $manual->beneficiary_user_id);
+        $this->assertSame(CategorizedBy::Manual, $manual->categorized_by);
+
+        // A category used only by a rule also needs a target.
+        $ruleOnly = $this->expense('Csak szabály', sort: 40);
+        $other = CategorizationRule::factory()->create(['category_id' => $ruleOnly->id]);
+
+        $this->actingAs($admin)->delete(route('admin.categories.destroy', $ruleOnly))
+            ->assertSessionHasErrors(['move_to' => 'Használatban van: válaszd ki, hová kerüljenek a tételei.']);
+        $this->assertModelExists($ruleOnly);
+
+        $this->actingAs($admin)->delete(route('admin.categories.destroy', $ruleOnly), ['move_to' => $target->id])
+            ->assertSessionHasNoErrors()
+            ->assertInertiaFlash('toast', ['type' => 'success', 'message' => 'Kategória törölve.']);
+        $this->assertModelMissing($ruleOnly);
+        $this->assertSame($target->id, $other->fresh()->category_id);
     }
 
     public function test_move_swaps_sort_with_the_neighbour(): void

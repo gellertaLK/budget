@@ -3,15 +3,19 @@
 namespace Tests\Feature\Banking;
 
 use App\Banking\BankSync;
+use App\Enums\CategorizedBy;
 use App\Enums\ConnectionStatus;
 use App\Models\Account;
 use App\Models\BankConnection;
+use App\Models\CategorizationRule;
+use App\Models\Category;
 use App\Models\User;
 use App\Rates\ExchangeRates;
 use Carbon\CarbonImmutable;
 use Illuminate\Console\Scheduling\Schedule;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\Client\Request;
+use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Log;
 use RuntimeException;
@@ -379,6 +383,21 @@ class BankSyncTest extends TestCase
 
         $this->assertSame(1, $account->transactions()->count());
         $this->assertSame(0, $expiredAccount->transactions()->count());
+    }
+
+    public function test_sync_command_categorizes_after_detecting_transfers(): void
+    {
+        [, $account] = $this->connectionWithAccount('uid-1');
+        $this->fakeTransactions(['uid-1' => Http::response(['transactions' => [$this->raw('a', '2027-01-01')]])]);
+        $shopping = Category::factory()->create();
+        CategorizationRule::factory()->create(['category_id' => $shopping->id, 'pattern' => 'shop']);
+
+        $this->assertSame(0, Artisan::call('budget:sync'));
+
+        $this->assertMatchesRegularExpression('/^0 átvezetés\R1 tétel besorolva$/mu', Artisan::output());
+        $part = $account->transactions()->firstOrFail()->parts()->firstOrFail();
+        $this->assertSame($shopping->id, $part->category_id);
+        $this->assertSame(CategorizedBy::Rule, $part->categorized_by);
     }
 
     public function test_sync_command_with_connection_option_skips_inactive_connection(): void

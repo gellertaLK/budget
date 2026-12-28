@@ -55,6 +55,12 @@ class Category extends Model
         return $this->hasMany(TransactionPart::class);
     }
 
+    /** @return HasMany<CategorizationRule, $this> */
+    public function rules(): HasMany
+    {
+        return $this->hasMany(CategorizationRule::class);
+    }
+
     /** @return array<string, string> */
     protected function casts(): array
     {

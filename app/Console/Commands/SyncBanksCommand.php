@@ -4,6 +4,7 @@ namespace App\Console\Commands;
 
 use App\Banking\BankSync;
 use App\Banking\TransferDetector;
+use App\Categorization\Categorizer;
 use App\Enums\ConnectionStatus;
 use App\Models\BankConnection;
 use Carbon\CarbonImmutable;
@@ -15,7 +16,7 @@ use Illuminate\Console\Command;
 #[Description('Fetch the booked transactions of the active bank connections')]
 class SyncBanksCommand extends Command
 {
-    public function handle(BankSync $sync, TransferDetector $transfers): int
+    public function handle(BankSync $sync, TransferDetector $transfers, Categorizer $categorizer): int
     {
         $query = BankConnection::query()->orderBy('id');
         $id = $this->option('connection');
@@ -50,6 +51,9 @@ class SyncBanksCommand extends Command
 
         $detected = $transfers->run();
         $this->info("{$detected} átvezetés");
+
+        $categorized = $categorizer->run();
+        $this->info("{$categorized} tétel besorolva");
 
         return self::SUCCESS;
     }
