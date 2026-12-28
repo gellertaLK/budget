@@ -15,6 +15,14 @@ services:
         image: budget-app:prod
         restart: unless-stopped
         env_file: ../../.env
+        # Long syntax: a missing key file fails loudly instead of Docker creating a directory.
+        volumes:
+            - type: bind
+              source: /etc/gellerta/budget-enablebanking.pem
+              target: /run/secrets/enablebanking.pem
+              read_only: true
+              bind:
+                  create_host_path: false
         # php-fpm starts listening only after the entrypoint's migrations and optimize
         # succeeded, so a crash-looping app never turns healthy and `up --wait` fails.
         healthcheck:
@@ -67,6 +75,13 @@ services:
         # container just execs the command (as www-data, no root-only work needed).
         user: www-data
         command: ['php', 'artisan', 'schedule:work']
+        volumes:
+            - type: bind
+              source: /etc/gellerta/budget-enablebanking.pem
+              target: /run/secrets/enablebanking.pem
+              read_only: true
+              bind:
+                  create_host_path: false
         depends_on:
             app:
                 condition: service_healthy

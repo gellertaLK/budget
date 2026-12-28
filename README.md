@@ -108,3 +108,17 @@ Visszaállítás az R2-ből:
 - `/srv/budget/.env`: APP_KEY és az adatbázis jelszava (később a bankkapcsolat és az értesítések kulcsai is).
 - `/etc/gellerta/backup.env`: az R2-kulcsok (közös az Activityvel).
 - `/srv/edge/.env`: a `gellerta-vps` alagút tokenje (az Activity kezeli).
+- `/etc/gellerta/budget-enablebanking.pem`: az Enable Banking privát kulcsa (lásd lent).
+
+## Bankok bekötése
+
+A bankadatokat az Enable Banking szolgáltatja (PSD2). A beállítás egyszeri, a kapcsolatot időnként meg kell újítani.
+
+1. **Alkalmazás a Control Panelben:** production környezet, restricted mód, az átirányítási cím pontosan `https://budget.gellerta.cc/bank/callback`. A Control Panel a létrehozáskor letölthető privát kulcsot ad, és megmutatja az alkalmazás azonosítóját (az nem titok).
+2. **A kulcs helye:** a szerveren `/etc/gellerta/budget-enablebanking.pem`, `640 root:33` joggal (`chown root:33 ... && chmod 640 ...`; a 33 a `www-data` csoport a konténerben). A compose csak olvasható módban csatolja be az `app` és a `scheduler` konténerbe `/run/secrets/enablebanking.pem` néven. A kulcs sosem kerül a Gitbe, és nem nyitjuk meg.
+3. **Beállítás a `/srv/budget/.env` fájlban:** `ENABLE_BANKING_APP_ID=<az alkalmazás azonosítója>` és `ENABLE_BANKING_KEY_PATH=/run/secrets/enablebanking.pem`.
+4. **Sorrend:** a kulcsfájlnak már léteznie kell a szerveren, mielőtt ez a compose-változás élesedik, mert a csatolás szándékosan hangos hibával leáll, ha a fájl hiányzik.
+5. **Számlák bekötése:** a Control Panelben az „Activate by linking accounts” lépéssel mind az öt számlát be kell kötni. Mindkét házastárs a saját bankjába lép be a saját telefonján (a feleség az OTP-ba és a saját Revolutjába).
+6. **Megújítás:** a bank hozzáférése 90–180 naponként lejár. Ilyenkor az alkalmazás „Bankok” oldalán újra be kell kötni a kapcsolatot.
+7. **Szinkron figyelése:** naponta kétszer fut, 06:00-kor és 18:00-kor. Napló: `docker compose -f deploy/budget/compose.yml logs --since 24h scheduler` (és `journalctl -u budget-update -n 50` a frissítésekhez). Kézi futtatás: `docker compose -f deploy/budget/compose.yml exec scheduler php artisan budget:sync`.
+8. **PSD2-korlát:** számlánként naponta legfeljebb 4 felügyelet nélküli lekérés engedélyezett. A napi két futás ez alatt marad.
