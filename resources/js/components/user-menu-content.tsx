@@ -14,9 +14,11 @@ import type { User } from '@/types';
 
 type Props = {
     user: User;
+    /** Called when a menu link is chosen, e.g. to close the mobile sidebar. */
+    onNavigate?: () => void;
 };
 
-export function UserMenuContent({ user }: Props) {
+export function UserMenuContent({ user, onNavigate }: Props) {
     const cleanup = useMobileNavigation();
 
     const handleLogout = () => {
@@ -38,7 +40,10 @@ export function UserMenuContent({ user }: Props) {
                         className="block w-full cursor-pointer"
                         href={edit()}
                         prefetch
-                        onClick={cleanup}
+                        onClick={() => {
+                            cleanup();
+                            onNavigate?.();
+                        }}
                     >
                         <Settings className="mr-2" />
                         Beállítások
