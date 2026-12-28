@@ -3,6 +3,7 @@
 namespace App\Console\Commands;
 
 use App\Banking\BankSync;
+use App\Banking\TransferDetector;
 use App\Enums\ConnectionStatus;
 use App\Models\BankConnection;
 use Carbon\CarbonImmutable;
@@ -14,7 +15,7 @@ use Illuminate\Console\Command;
 #[Description('Fetch the booked transactions of the active bank connections')]
 class SyncBanksCommand extends Command
 {
-    public function handle(BankSync $sync): int
+    public function handle(BankSync $sync, TransferDetector $transfers): int
     {
         $query = BankConnection::query()->orderBy('id');
         $id = $this->option('connection');
@@ -46,6 +47,9 @@ class SyncBanksCommand extends Command
         }
 
         $this->info("{$connections} kapcsolat, {$new} új tétel, {$failures} hiba");
+
+        $detected = $transfers->run();
+        $this->info("{$detected} átvezetés");
 
         return self::SUCCESS;
     }

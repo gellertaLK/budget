@@ -16,6 +16,7 @@ use Illuminate\Support\Carbon;
 /**
  * @property int $id
  * @property int $account_id
+ * @property int|null $transfer_peer_id The other leg of an own-account transfer
  * @property Carbon $booked_on
  * @property int $amount_minor
  * @property string $currency
@@ -37,7 +38,7 @@ use Illuminate\Support\Carbon;
 #[Fillable([
     'account_id', 'booked_on', 'amount_minor', 'currency', 'amount_huf_minor', 'counterparty_name',
     'counterparty_iban', 'description', 'merchant_category_code', 'entry_reference', 'dedup_key', 'source',
-    'imported_at', 'visible_to_member_at', 'note',
+    'imported_at', 'visible_to_member_at', 'note', 'transfer_peer_id',
 ])]
 class Transaction extends Model
 {
@@ -59,6 +60,12 @@ class Transaction extends Model
     public function account(): BelongsTo
     {
         return $this->belongsTo(Account::class);
+    }
+
+    /** @return BelongsTo<Transaction, $this> */
+    public function transferPeer(): BelongsTo
+    {
+        return $this->belongsTo(self::class, 'transfer_peer_id');
     }
 
     /** @return HasMany<TransactionPart, $this> */
