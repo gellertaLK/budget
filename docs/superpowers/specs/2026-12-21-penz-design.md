@@ -67,6 +67,10 @@ Ma ez sehol nincs egyben: a költések öt számlán, négy bankban oszlanak meg
     - Az OTP a számlatörténetet időszakra szűrve xls-ben adja.
     - A Revolut CSV-t ad, egyedi tranzakció-azonosító nélkül, UTC időpontokkal.
     - A CIB és a UniCredit exportformátuma még nem ismert.
+    - **Az első szinkron után (2026-12-28):**
+        - A Revolut és a UniCredit a banki lekérésen át a teljes 12 hónapot megadta.
+        - A CIB a banki lekérésen át csak 89 napot ad.
+        - A CIB kivonatot PDF-ben ad, és csak a legutóbbi 6 hónapra.
 - **Lakáshitel:** az admin havonta egy összeget utal a CIB-ről a UniCreditre. Onnan vonják le a lakáshitel törlesztőjét és a lakásbiztosítás díját.
 - **Más pénzmozgás nincs:** nincs hitelkártya, SZÉP-kártya, közös vagy megszűnt számla. Ez az öt számla a teljes kép.
 - **A múlt:** 12 hónap. A CIB legfeljebb egy évre visszamenőleg ad számlatörténetet.
@@ -197,6 +201,11 @@ Ma ez sehol nincs egyben: a költések öt számlán, négy bankban oszlanak meg
     - **Sorrend:** minden bank betöltője külön feladat. Amelyik bankból még nincs minta, annak a betöltője a terv végére kerül.
 - **Éles hibakeresés:** a builder az éles adatbázisból csak szerkezetet és darabszámot kérdezhet le, tételek tartalmát nem. Kivétel, ha a megrendelő az adott esetre kifejezetten engedélyt ad. **(saját döntés)**
 - **Előnézet:** feltöltés előtt a program megmutatja, hány tétel kerül be, mettől meddig, és hány sort hagy ki.
+- **Szűkítés (a megrendelő döntése, 2026-12-28):**
+    - A Revolut és a UniCredit betöltője nem kell, mert a banki lekérés megadta a teljes évet.
+    - Az OTP betöltőjéről akkor születik döntés, amikor a tag csatlakozik.
+    - A CIB-nél a betöltés útja (PDF-kivonat vagy más export) még nyitott.
+    - A fájlbetöltés ezért külön tervbe kerül, a besorolás után. **(saját döntés)**
 
 ### Tételek, kategóriák, „kire ment”
 
@@ -254,6 +263,21 @@ A sorrend a következő:
 4. **Ha semmi nem illik:** a tétel besorolatlan marad.
 
 Az automatikusan besorolt tétel jelölve van („automatikus”), és bármikor átírható. A kézi besorolást egy későbbi automatikus futás nem írja felül.
+
+**Pontosítások (saját döntés, 2026-12-28):**
+
+- **Mire hat az automatikus besorolás:** csak egyrészes tételre, ha az besorolatlan, vagy korábban szabály vagy tanulás sorolta be. A megosztott tétel kézi besorolásnak számít.
+- **Az átvezetés elsőbbsége:** egy később felismert átvezetés-pár felülírja az automatikus besorolást.
+- **Elrejtő szabály:** csak az admin saját számláinak tételeire hat. A tag számláinak tételeit semmilyen módon nem érinti, kategóriát sem ad nekik, mert az elárulná a szabályt.
+- **Szabály törlése:** egy szabály soha nem tesz láthatóvá tételt. Ha egy elrejtő szabályt törölnek, az általa elrejtett tételek rejtve maradnak.
+- **Tanulás:**
+    - Csak olyan kézi besorolásból tanul, amelyet a tétel számlájának tulajdonosa is láthat.
+    - Megosztott tételből nem tanul.
+    - A „kire ment” értéke így öröklődik:
+        - a közös közös marad;
+        - az „aki fizette” az új tétel fizetője lesz;
+        - egy konkrét másik személy ugyanaz a személy marad.
+- **A partner kulcsa:** a tanulás az egységesített partnernévre épül. Ha a partner neve hiányzik, a kulcs a közlemény első olyan sorából készül, amely nem a bank saját szövege.
 
 ### Küszöbök és értesítések
 
