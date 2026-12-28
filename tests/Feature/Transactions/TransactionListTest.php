@@ -487,12 +487,14 @@ class TransactionListTest extends TestCase
         $this->tx($secretAccount, '2027-01-04', [[-1000, false, null]]);
         $this->tx($cib, '2027-01-05', [[-1000, false, $food]]);
         $this->tx($cib, '2027-01-06', [[-1000, false, null]], ['visible_to_member_at' => '2027-01-12 00:00:00']);
+        // Visible, but its only uncategorized part is hidden.
+        $this->tx($cib, '2027-01-07', [[-500, false, $food], [-600, true, null]]);
 
         $this->travelTo('2027-01-11 06:00:01');
 
         // Two transactions: the two-part one counts once, the older month counts too.
         $this->assertSame(2, $this->props($this->member)['uncategorizedCount']);
-        $this->assertSame(5, $this->props($this->admin)['uncategorizedCount']);
+        $this->assertSame(6, $this->props($this->admin)['uncategorizedCount']);
     }
 
     public function test_invalid_filter_values_fall_back_to_no_filter_and_unknown_category_is_empty(): void
