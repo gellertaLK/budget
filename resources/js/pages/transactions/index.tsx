@@ -11,8 +11,7 @@ import { hide, index } from '@/routes/transactions';
 type AccountOption = { id: number; name: string; owner_name: string };
 
 type Row = {
-    // Only the admin gets an id (he needs it to hide); member rows carry none.
-    id?: number;
+    public_id: string;
     booked_on: string;
     account_name: string;
     counterparty_name: string | null;
@@ -59,7 +58,6 @@ function monthLabel(value: string): string {
 function TransactionItem({ row }: { row: Row }) {
     const title = row.counterparty_name || row.description || '-';
     const hidden = row.is_hidden === true;
-    const id = row.id;
 
     return (
         <li
@@ -99,7 +97,7 @@ function TransactionItem({ row }: { row: Row }) {
                     </div>
                 )}
             </div>
-            {row.hideable && id !== undefined && (
+            {row.hideable && (
                 <Button
                     type="button"
                     variant="ghost"
@@ -109,7 +107,7 @@ function TransactionItem({ row }: { row: Row }) {
                     title={hidden ? 'Megjelenítés' : 'Elrejtés'}
                     onClick={() =>
                         router.patch(
-                            hide(id).url,
+                            hide(row.public_id).url,
                             { hidden: !hidden },
                             { preserveScroll: true },
                         )
@@ -194,11 +192,8 @@ export default function Transactions({
                     </p>
                 ) : (
                     <ul className="border-t">
-                        {transactions.data.map((row, index) => (
-                            <TransactionItem
-                                key={`${row.booked_on}-${index}`}
-                                row={row}
-                            />
+                        {transactions.data.map((row) => (
+                            <TransactionItem key={row.public_id} row={row} />
                         ))}
                     </ul>
                 )}

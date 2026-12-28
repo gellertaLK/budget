@@ -12,9 +12,11 @@ use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Support\Carbon;
+use Illuminate\Support\Str;
 
 /**
  * @property int $id
+ * @property string $public_id Random uuid used in URLs and props instead of the sequential id
  * @property int $account_id
  * @property int|null $transfer_peer_id The other leg of an own-account transfer
  * @property Carbon $booked_on
@@ -56,6 +58,21 @@ class Transaction extends Model
     public static function memberVisibleAt(Account $account, CarbonImmutable $importedAt): CarbonImmutable
     {
         return $account->user->is_admin ? $importedAt->addHours(self::MEMBER_DELAY_HOURS) : $importedAt;
+    }
+
+    protected static function booted(): void
+    {
+        // The database default covers raw inserts; this one gives a model made through Eloquent its id in memory.
+        static::creating(function (self $transaction): void {
+            if (empty($transaction->public_id)) {
+                $transaction->public_id = (string) Str::uuid();
+            }
+        });
+    }
+
+    public function getRouteKeyName(): string
+    {
+        return 'public_id';
     }
 
     /** @return BelongsTo<Account, $this> */

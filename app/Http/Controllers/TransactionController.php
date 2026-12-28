@@ -144,6 +144,8 @@ class TransactionController extends Controller
             $visible = (int) $tx->visible_amount_huf_minor;
             /** @var array<string, mixed> $row */
             $row = [
+                // Never the sequential id: it would let the member count the gaps left by hidden rows.
+                'public_id' => $tx->public_id,
                 'booked_on' => $tx->booked_on->toDateString(),
                 'account_name' => $tx->account->name,
                 'counterparty_name' => $tx->counterparty_name,
@@ -155,8 +157,6 @@ class TransactionController extends Controller
             ];
 
             if ($user->is_admin) {
-                // Members get no id: sequential ids would let her count gaps left by hidden rows.
-                $row = ['id' => $tx->id] + $row;
                 $row['is_hidden'] = $tx->parts->isNotEmpty() && $tx->parts->every(fn (TransactionPart $part) => $part->is_hidden);
                 $row['hideable'] = $tx->account->user_id === $user->id;
             }

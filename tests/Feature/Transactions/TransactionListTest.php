@@ -10,6 +10,7 @@ use App\Models\TransactionPart;
 use App\Models\User;
 use Carbon\CarbonImmutable;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Str;
 use Tests\TestCase;
 
 class TransactionListTest extends TestCase
@@ -154,14 +155,14 @@ class TransactionListTest extends TestCase
         $partly = $this->tx($mine, '2027-01-04', [[-100, true, null], [-200, false, null]]);
         $memberTx = $this->tx($theirs, '2027-01-05', [[-300, false, null]]);
 
-        $rows = collect($this->props($this->admin, ['month' => '2027-01'])['transactions']['data'])->keyBy('id');
+        $rows = collect($this->props($this->admin, ['month' => '2027-01'])['transactions']['data'])->keyBy('public_id');
 
-        $this->assertTrue($rows[$hidden->id]['is_hidden']);
-        $this->assertTrue($rows[$hidden->id]['hideable']);
-        $this->assertFalse($rows[$partly->id]['is_hidden']);
-        $this->assertFalse($rows[$memberTx->id]['is_hidden']);
-        $this->assertFalse($rows[$memberTx->id]['hideable']);
-        $this->assertSame(-300, $rows[$partly->id]['amount_huf_minor']);
+        $this->assertTrue($rows[$hidden->public_id]['is_hidden']);
+        $this->assertTrue($rows[$hidden->public_id]['hideable']);
+        $this->assertFalse($rows[$partly->public_id]['is_hidden']);
+        $this->assertFalse($rows[$memberTx->public_id]['is_hidden']);
+        $this->assertFalse($rows[$memberTx->public_id]['hideable']);
+        $this->assertSame(-300, $rows[$partly->public_id]['amount_huf_minor']);
     }
 
     public function test_admin_can_hide_and_unhide_own_transaction(): void
@@ -204,7 +205,7 @@ class TransactionListTest extends TestCase
         $delayed = $this->tx($mine, '2027-01-04', [[-100, false, null]], ['visible_to_member_at' => now()->addDay()]);
         $onSecret = $this->tx($secretAccount, '2027-01-05', [[-100, false, null]], ['visible_to_member_at' => now()->subDay()]);
 
-        $missing = $this->actingAs($this->member)->patch(route('transactions.hide', 999999), ['hidden' => true]);
+        $missing = $this->actingAs($this->member)->patch(route('transactions.hide', Str::uuid()->toString()), ['hidden' => true]);
         $missing->assertNotFound();
 
         foreach ([$hidden, $delayed, $onSecret] as $tx) {
@@ -242,7 +243,7 @@ class TransactionListTest extends TestCase
         $this->assertSame(-200000, $member['amount_huf_minor']);
         $this->assertSame('EUR', $member['currency']);
 
-        $admin = collect($this->props($this->admin, ['month' => '2027-01'])['transactions']['data'])->firstWhere('id', $tx->id);
+        $admin = collect($this->props($this->admin, ['month' => '2027-01'])['transactions']['data'])->firstWhere('public_id', $tx->public_id);
         $this->assertSame(-1000, $admin['amount_minor']);
     }
 
@@ -269,18 +270,18 @@ class TransactionListTest extends TestCase
         $inJanB = $this->tx($b, '2027-01-01', [[-100, false, null]]);
         $inFeb = $this->tx($a, '2027-02-01', [[-100, false, null]]);
 
-        $ids = fn (array $query) => collect($this->props($this->admin, $query)['transactions']['data'])->pluck('id')->all();
+        $ids = fn (array $query) => collect($this->props($this->admin, $query)['transactions']['data'])->pluck('public_id')->all();
 
-        $this->assertEqualsCanonicalizing([$inJanA->id, $inJanB->id], $ids(['month' => '2027-01']));
-        $this->assertSame([$inFeb->id], $ids(['month' => '2027-02']));
-        $this->assertSame([$inJanB->id], $ids(['month' => '2027-01', 'account' => $b->id]));
+        $this->assertEqualsCanonicalizing([$inJanA->public_id, $inJanB->public_id], $ids(['month' => '2027-01']));
+        $this->assertSame([$inFeb->public_id], $ids(['month' => '2027-02']));
+        $this->assertSame([$inJanB->public_id], $ids(['month' => '2027-01', 'account' => $b->id]));
 
         $this->travelTo('2027-02-15 12:00:00');
         $props = $this->props($this->admin, ['month' => 'nonsense']);
         $this->assertSame('2027-02', $props['month']);
         $this->assertCount(13, $props['months']);
         $this->assertSame('2027-02', $props['months'][0]);
-        $this->assertSame([$inFeb->id], collect($props['transactions']['data'])->pluck('id')->all());
+        $this->assertSame([$inFeb->public_id], collect($props['transactions']['data'])->pluck('public_id')->all());
     }
 
     public function test_account_filter_on_invisible_account_is_404(): void
