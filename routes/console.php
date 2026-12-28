@@ -9,3 +9,4 @@ Artisan::command('inspire', function () {
 })->purpose('Display an inspiring quote');
 
 Schedule::command('budget:sync')->twiceDailyAt(6, 18)->timezone('Europe/Budapest')->withoutOverlapping();
+Schedule::command('budget:remind-consents')->dailyAt('09:00')->timezone('Europe/Budapest')->withoutOverlapping();

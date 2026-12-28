@@ -37,19 +37,38 @@ self.addEventListener('push', (event) => {
     );
 });
 
+/** Only same-origin paths are followed: a single leading slash, never `//host`. */
+function safeUrl(value) {
+    return typeof value === 'string' &&
+        value.startsWith('/') &&
+        !value.startsWith('//')
+        ? value
+        : '/';
+}
+
 self.addEventListener('notificationclick', (event) => {
     event.notification.close();
 
-    const url = (event.notification.data && event.notification.data.url) || '/';
+    const url = safeUrl(event.notification.data && event.notification.data.url);
 
     event.waitUntil(
         self.clients
             .matchAll({ type: 'window', includeUncontrolled: true })
-            .then((clients) => {
+            .then(async (clients) => {
                 const open = clients[0];
 
-                if (open) {
-                    return open.focus();
+                if (!open) {
+                    return self.clients.openWindow(url);
+                }
+
+                try {
+                    const focused = await open.focus();
+
+                    if (typeof focused.navigate === 'function') {
+                        return await focused.navigate(url);
+                    }
+                } catch {
+                    // fall through to opening a fresh window
                 }
 
                 return self.clients.openWindow(url);

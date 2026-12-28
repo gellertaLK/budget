@@ -3,6 +3,7 @@
 namespace App\Models;
 
 use App\Enums\ConnectionStatus;
+use Carbon\CarbonImmutable;
 use Database\Factories\BankConnectionFactory;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
@@ -10,6 +11,7 @@ use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Support\Carbon;
+use Illuminate\Support\Collection;
 
 /**
  * @property int $id
@@ -47,6 +49,35 @@ class BankConnection extends Model
     public function accounts(): HasMany
     {
         return $this->hasMany(Account::class);
+    }
+
+    /**
+     * The owner, plus the admin(s) when the owner is not one. A member never gets an admin's connection problems.
+     *
+     * @return Collection<int, User>
+     */
+    public function alertRecipients(): Collection
+    {
+        $owner = $this->user;
+
+        if ($owner->is_admin) {
+            return collect([$owner]);
+        }
+
+        return User::where('is_admin', true)->get()->push($owner)->unique('id')->values();
+    }
+
+    /** Calendar days from today to the consent's last day, both in Budapest time; null without a validity date. */
+    public function daysLeft(CarbonImmutable $now): ?int
+    {
+        if ($this->valid_until === null) {
+            return null;
+        }
+
+        $today = $now->setTimezone('Europe/Budapest')->startOfDay();
+        $until = CarbonImmutable::instance($this->valid_until)->setTimezone('Europe/Budapest')->startOfDay();
+
+        return (int) $today->diffInDays($until, false);
     }
 
     /** @return array<string, string> */

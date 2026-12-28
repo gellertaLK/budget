@@ -5,7 +5,10 @@ namespace App\Banking;
 use App\Enums\ConnectionStatus;
 use App\Models\Account;
 use App\Models\BankConnection;
+use App\Notifications\BankConnectionExpired;
+use App\Notifications\BankSyncFailing;
 use Carbon\CarbonImmutable;
+use Illuminate\Notifications\Notification;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\Log;
 use Throwable;
@@ -44,6 +47,7 @@ final class BankSync
                 if ($e->isSessionGone()) {
                     $connection->update(['status' => ConnectionStatus::Expired]);
                     $this->logFailure($connection, $account, $e->errorCode);
+                    $this->notifyExpired($connection, $now);
 
                     return $new;
                 }
@@ -60,6 +64,10 @@ final class BankSync
                 'consecutive_failures' => $connection->consecutive_failures + 1,
                 'last_error' => mb_substr($firstError, 0, 64),
             ]);
+
+            if ($connection->consecutive_failures === 3) {
+                $this->notify($connection, new BankSyncFailing($connection));
+            }
         } else {
             $connection->update([
                 'consecutive_failures' => 0,
@@ -95,6 +103,32 @@ final class BankSync
         $account->save();
 
         return $new;
+    }
+
+    private function notifyExpired(BankConnection $connection, CarbonImmutable $now): void
+    {
+        if ($connection->expired_notified_at !== null) {
+            return;
+        }
+
+        // Marked first and regardless of delivery, so a broken push never turns into a retry storm.
+        $connection->update(['expired_notified_at' => $now]);
+        $this->notify($connection, new BankConnectionExpired($connection));
+    }
+
+    private function notify(BankConnection $connection, Notification $notification): void
+    {
+        foreach ($connection->alertRecipients() as $recipient) {
+            try {
+                $recipient->notify($notification);
+            } catch (Throwable $e) {
+                Log::warning('Bank notification failed.', [
+                    'connection_id' => $connection->id,
+                    'user_id' => $recipient->id,
+                    'error' => class_basename($e),
+                ]);
+            }
+        }
     }
 
     private function logFailure(BankConnection $connection, Account $account, ?string $code): void
