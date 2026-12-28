@@ -351,6 +351,164 @@ class TransactionListTest extends TestCase
         $this->assertSame([$inFeb->public_id], collect($props['transactions']['data'])->pluck('public_id')->all());
     }
 
+    /** @return list<string> */
+    private function ids(User $user, array $query): array
+    {
+        return collect($this->props($user, $query)['transactions']['data'])->pluck('public_id')->all();
+    }
+
+    public function test_category_filter_includes_children(): void
+    {
+        $food = Category::factory()->create(['name' => 'Élelmiszer']);
+        $grocery = Category::factory()->create(['name' => 'Bolt', 'parent_id' => $food->id]);
+        $fuel = Category::factory()->create(['name' => 'Üzemanyag']);
+        $account = Account::factory()->for($this->admin)->create();
+        $inParent = $this->tx($account, '2027-01-02', [[-1000, false, $food]]);
+        $inChild = $this->tx($account, '2027-01-03', [[-2000, false, $grocery]]);
+        $this->tx($account, '2027-01-04', [[-4000, false, $fuel]]);
+
+        $this->assertEqualsCanonicalizing(
+            [$inParent->public_id, $inChild->public_id],
+            $this->ids($this->admin, ['month' => '2027-01', 'category' => $food->id]),
+        );
+        $this->assertSame([$inChild->public_id], $this->ids($this->admin, ['month' => '2027-01', 'category' => $grocery->id]));
+        $this->assertSame(3000, $this->props($this->admin, ['month' => '2027-01', 'category' => $food->id])['totals']['spending_huf_minor']);
+    }
+
+    public function test_category_filter_totals_sum_only_the_matching_parts_and_rows_keep_all_parts(): void
+    {
+        $food = Category::factory()->create();
+        $fuel = Category::factory()->create();
+        $account = Account::factory()->for($this->admin)->create();
+        $this->tx($account, '2027-01-02', [[-1000, false, $food], [-500, false, $fuel]]);
+
+        $props = $this->props($this->admin, ['month' => '2027-01', 'category' => $food->id]);
+
+        $this->assertSame(1000, $props['totals']['spending_huf_minor']);
+        $this->assertCount(2, $props['transactions']['data'][0]['parts']);
+    }
+
+    public function test_none_lists_only_items_with_an_uncategorized_visible_part(): void
+    {
+        $this->travelTo('2027-01-10 06:00:00');
+        $food = Category::factory()->create();
+        $cib = Account::factory()->for($this->admin)->create();
+        $categorized = $this->tx($cib, '2027-01-02', [[-1000, false, $food]]);
+        $open = $this->tx($cib, '2027-01-03', [[-2000, false, null]]);
+        $mixed = $this->tx($cib, '2027-01-04', [[-300, false, $food], [-400, false, null]]);
+        // Uncategorized only in a hidden part: not an uncategorized item for the member.
+        $hiddenOnly = $this->tx($cib, '2027-01-05', [[-500, false, $food], [-600, true, null]]);
+
+        $this->travelTo('2027-01-11 06:00:01');
+
+        $this->assertEqualsCanonicalizing(
+            [$open->public_id, $mixed->public_id],
+            $this->ids($this->member, ['month' => '2027-01', 'category' => 'none']),
+        );
+        $this->assertEqualsCanonicalizing(
+            [$open->public_id, $mixed->public_id, $hiddenOnly->public_id],
+            $this->ids($this->admin, ['month' => '2027-01', 'category' => 'none']),
+        );
+        $this->assertNotContains($categorized->public_id, $this->ids($this->admin, ['category' => 'none', 'month' => '2027-01']));
+        $this->assertSame(2000 + 400, $this->props($this->member, ['month' => '2027-01', 'category' => 'none'])['totals']['spending_huf_minor']);
+    }
+
+    public function test_month_all_spans_every_month_and_totals_follow(): void
+    {
+        $account = Account::factory()->for($this->admin)->create();
+        $jan = $this->tx($account, '2027-01-02', [[-1000, false, null]]);
+        $feb = $this->tx($account, '2027-02-02', [[-2000, false, null]]);
+        $old = $this->tx($account, '2019-05-02', [[-4000, false, null]]);
+
+        $props = $this->props($this->admin, ['month' => 'all']);
+
+        $this->assertSame('all', $props['month']);
+        $this->assertEqualsCanonicalizing(
+            [$jan->public_id, $feb->public_id, $old->public_id],
+            collect($props['transactions']['data'])->pluck('public_id')->all(),
+        );
+        $this->assertSame(7000, $props['totals']['spending_huf_minor']);
+    }
+
+    public function test_beneficiary_filter(): void
+    {
+        $account = Account::factory()->for($this->admin)->create();
+        $shared = $this->tx($account, '2027-01-02', [[-1000, false, null]]);
+        $mine = $this->tx($account, '2027-01-03', [[-2000, false, null]]);
+        $hers = $this->tx($account, '2027-01-04', [[-4000, false, null]]);
+        $mine->parts()->update(['beneficiary_user_id' => $this->admin->id]);
+        $hers->parts()->update(['beneficiary_user_id' => $this->member->id]);
+
+        $this->assertSame([$shared->public_id], $this->ids($this->admin, ['month' => '2027-01', 'beneficiary' => 'shared']));
+        $this->assertSame([$mine->public_id], $this->ids($this->admin, ['month' => '2027-01', 'beneficiary' => $this->admin->id]));
+        $this->assertSame(4000, $this->props($this->admin, ['month' => '2027-01', 'beneficiary' => $this->member->id])['totals']['spending_huf_minor']);
+    }
+
+    public function test_hidden_filter_is_admin_only(): void
+    {
+        $this->travelTo('2027-01-10 06:00:00');
+        $cib = Account::factory()->for($this->admin)->create();
+        $secretAccount = Account::factory()->for($this->admin)->hidden()->create();
+        $plain = $this->tx($cib, '2027-01-02', [[-1000, false, null]]);
+        $partHidden = $this->tx($cib, '2027-01-03', [[-2000, false, null], [-4000, true, null]]);
+        $onHiddenAccount = $this->tx($secretAccount, '2027-01-04', [[-8000, false, null]]);
+
+        $this->travelTo('2027-01-11 06:00:01');
+
+        $this->assertEqualsCanonicalizing(
+            [$partHidden->public_id, $onHiddenAccount->public_id],
+            $this->ids($this->admin, ['month' => '2027-01', 'hidden' => 1]),
+        );
+        $this->assertSame(
+            2000 + 4000 + 8000,
+            $this->props($this->admin, ['month' => '2027-01', 'hidden' => 1])['totals']['spending_huf_minor'],
+        );
+
+        // The member: `hidden` changes nothing.
+        $plainProps = $this->props($this->member, ['month' => '2027-01']);
+        $withHidden = $this->props($this->member, ['month' => '2027-01', 'hidden' => 1]);
+        $this->assertSame($plainProps['transactions']['data'], $withHidden['transactions']['data']);
+        $this->assertSame($plainProps['totals'], $withHidden['totals']);
+        $this->assertSame($plainProps['filters'], $withHidden['filters']);
+        $this->assertSame([$plain->public_id, $partHidden->public_id], array_reverse($this->ids($this->member, ['month' => '2027-01', 'hidden' => 1])));
+    }
+
+    public function test_uncategorized_count_ignores_items_the_member_cannot_see(): void
+    {
+        $this->travelTo('2027-01-10 06:00:00');
+        $food = Category::factory()->create();
+        $cib = Account::factory()->for($this->admin)->create();
+        $secretAccount = Account::factory()->for($this->admin)->hidden()->create();
+        $own = Account::factory()->for($this->member)->create();
+
+        $this->tx($cib, '2027-01-02', [[-1000, false, null], [-200, false, null]]);
+        $this->tx($own, '2026-12-02', [[-1000, false, null]]);
+        $this->tx($cib, '2027-01-03', [[-1000, true, null]]);
+        $this->tx($secretAccount, '2027-01-04', [[-1000, false, null]]);
+        $this->tx($cib, '2027-01-05', [[-1000, false, $food]]);
+        $this->tx($cib, '2027-01-06', [[-1000, false, null]], ['visible_to_member_at' => '2027-01-12 00:00:00']);
+
+        $this->travelTo('2027-01-11 06:00:01');
+
+        // Two transactions: the two-part one counts once, the older month counts too.
+        $this->assertSame(2, $this->props($this->member)['uncategorizedCount']);
+        $this->assertSame(5, $this->props($this->admin)['uncategorizedCount']);
+    }
+
+    public function test_invalid_filter_values_fall_back_to_no_filter_and_unknown_category_is_empty(): void
+    {
+        $account = Account::factory()->for($this->admin)->create();
+        $a = $this->tx($account, '2027-01-02', [[-1000, false, null]]);
+        $b = $this->tx($account, '2027-01-03', [[-2000, false, null]]);
+        $both = [$a->public_id, $b->public_id];
+
+        $this->assertEqualsCanonicalizing($both, $this->ids($this->admin, ['month' => '2027-01', 'category' => 'abc']));
+        $this->assertEqualsCanonicalizing($both, $this->ids($this->admin, ['month' => '2027-01', 'beneficiary' => 'nobody']));
+        $this->assertEqualsCanonicalizing($both, $this->ids($this->admin, ['month' => '2027-01', 'hidden' => 'yes']));
+        $this->assertSame([], $this->ids($this->admin, ['month' => '2027-01', 'category' => 999999]));
+        $this->actingAs($this->admin)->get(route('transactions.index', ['month' => '2027-01', 'category' => 999999]))->assertOk();
+    }
+
     public function test_account_filter_on_invisible_account_is_404(): void
     {
         $hidden = Account::factory()->for($this->admin)->hidden()->create();

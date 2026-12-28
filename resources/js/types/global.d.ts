@@ -14,6 +14,7 @@ declare module '@inertiajs/core' {
             auth: Auth;
             sidebarOpen: boolean;
             bankAlerts: BankAlert[];
+            uncategorizedCount: number;
             [key: string]: unknown;
         };
     }

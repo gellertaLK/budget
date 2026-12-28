@@ -1,5 +1,5 @@
 import { Head, Link, router, usePage } from '@inertiajs/react';
-import { Eye, EyeOff } from 'lucide-react';
+import { Eye, EyeOff, SlidersHorizontal } from 'lucide-react';
 import { useState } from 'react';
 import Heading from '@/components/heading';
 import { Badge } from '@/components/ui/badge';
@@ -31,10 +31,13 @@ type Page = {
     last_page: number;
 };
 
+type Filters = { category: string; beneficiary: string; hidden: boolean };
+
 type Props = {
     month: string;
     months: string[];
     accountId: number | null;
+    filters: Filters;
     accounts: AccountOption[];
     categories: CategoryOption[];
     users: UserOption[];
@@ -167,6 +170,7 @@ export default function Transactions({
     month,
     months,
     accountId,
+    filters,
     accounts,
     categories,
     users,
@@ -179,14 +183,43 @@ export default function Transactions({
     const openRow =
         transactions.data.find((r) => r.public_id === openId) ?? null;
 
-    const go = (next: { month?: string; account?: string }) => {
-        const query: Record<string, string> = {
-            month: next.month ?? month,
-        };
-        const account = next.account ?? (accountId ? String(accountId) : '');
+    const activeFilters =
+        filters.category !== '' || filters.beneficiary !== '' || filters.hidden;
+    const [filtersOpen, setFiltersOpen] = useState(activeFilters);
 
-        if (account) {
-            query.account = account;
+    const go = (
+        next: Partial<{
+            month: string;
+            account: string;
+            category: string;
+            beneficiary: string;
+            hidden: boolean;
+        }>,
+    ) => {
+        const values = {
+            month,
+            account: accountId ? String(accountId) : '',
+            category: filters.category,
+            beneficiary: filters.beneficiary,
+            hidden: filters.hidden,
+            ...next,
+        };
+        const query: Record<string, string> = { month: values.month };
+
+        if (values.account) {
+            query.account = values.account;
+        }
+
+        if (values.category) {
+            query.category = values.category;
+        }
+
+        if (values.beneficiary) {
+            query.beneficiary = values.beneficiary;
+        }
+
+        if (isAdmin && values.hidden) {
+            query.hidden = '1';
         }
 
         router.get(index().url, query);
@@ -205,6 +238,7 @@ export default function Transactions({
                             value={month}
                             onChange={(e) => go({ month: e.target.value })}
                         >
+                            <option value="all">Összes hónap</option>
                             {months.map((value) => (
                                 <option key={value} value={value}>
                                     {monthLabel(value)}
@@ -228,9 +262,83 @@ export default function Transactions({
                                 </option>
                             ))}
                         </select>
+                        <Button
+                            type="button"
+                            variant="outline"
+                            className="h-11 sm:h-10"
+                            aria-expanded={filtersOpen}
+                            onClick={() => setFiltersOpen((open) => !open)}
+                        >
+                            <SlidersHorizontal />
+                            Szűrők{activeFilters ? ' •' : ''}
+                        </Button>
                     </div>
+                    {filtersOpen && (
+                        <div className="flex flex-col gap-2 sm:flex-row">
+                            <select
+                                aria-label="Kategória"
+                                className={selectClass}
+                                value={filters.category}
+                                onChange={(e) =>
+                                    go({ category: e.target.value })
+                                }
+                            >
+                                <option value="">Minden kategória</option>
+                                <option value="none">Besorolatlan</option>
+                                {categories.map((parent) => (
+                                    <optgroup
+                                        key={parent.id}
+                                        label={parent.name}
+                                    >
+                                        <option value={parent.id}>
+                                            {parent.name} (összes)
+                                        </option>
+                                        {parent.children.map((child) => (
+                                            <option
+                                                key={child.id}
+                                                value={child.id}
+                                            >
+                                                {child.name}
+                                            </option>
+                                        ))}
+                                    </optgroup>
+                                ))}
+                            </select>
+                            <select
+                                aria-label="Kié"
+                                className={selectClass}
+                                value={filters.beneficiary}
+                                onChange={(e) =>
+                                    go({ beneficiary: e.target.value })
+                                }
+                            >
+                                <option value="">Bárki</option>
+                                <option value="shared">Közös</option>
+                                {users.map((user) => (
+                                    <option key={user.id} value={user.id}>
+                                        {user.name}
+                                    </option>
+                                ))}
+                            </select>
+                            {isAdmin && (
+                                <label className="flex min-h-11 items-center gap-2 text-sm sm:min-h-10">
+                                    <input
+                                        type="checkbox"
+                                        className="size-5"
+                                        checked={filters.hidden}
+                                        onChange={(e) =>
+                                            go({ hidden: e.target.checked })
+                                        }
+                                    />
+                                    Rejtettek
+                                </label>
+                            )}
+                        </div>
+                    )}
                     <p className="text-sm">
-                        Kiadás ebben a hónapban:{' '}
+                        {month === 'all'
+                            ? 'Kiadás összesen:'
+                            : 'Kiadás ebben a hónapban:'}{' '}
                         <strong className="tabular-nums">
                             {formatHuf(totals.spending_huf_minor)}
                         </strong>
@@ -239,7 +347,7 @@ export default function Transactions({
 
                 {transactions.data.length === 0 ? (
                     <p className="p-4 text-sm text-muted-foreground">
-                        Ebben a hónapban nincs tétel.
+                        Nincs tétel.
                     </p>
                 ) : (
                     <ul className="border-t">

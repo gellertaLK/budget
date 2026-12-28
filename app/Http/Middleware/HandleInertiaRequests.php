@@ -4,7 +4,10 @@ namespace App\Http\Middleware;
 
 use App\Enums\ConnectionStatus;
 use App\Models\BankConnection;
+use App\Models\Transaction;
+use App\Models\User;
 use Carbon\CarbonImmutable;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\Request;
 use Inertia\Middleware;
 
@@ -45,6 +48,7 @@ class HandleInertiaRequests extends Middleware
                 'user' => $request->user()?->only(['id', 'name', 'username', 'is_admin']),
             ],
             'bankAlerts' => fn (): array => $this->bankAlerts($request),
+            'uncategorizedCount' => fn (): int => $this->uncategorizedCount($request->user()),
             'vapidPublicKey' => config('webpush.vapid.public_key'),
             'sidebarOpen' => ! $request->hasCookie('sidebar_state') || $request->cookie('sidebar_state') === 'true',
         ];
@@ -97,5 +101,18 @@ class HandleInertiaRequests extends Middleware
         }
 
         return $alerts;
+    }
+
+    /** Transactions the user can see with a visible part that has no category, over all months. */
+    private function uncategorizedCount(?User $user): int
+    {
+        if ($user === null) {
+            return 0;
+        }
+
+        return Transaction::query()
+            ->visibleTo($user)
+            ->whereHas('parts', fn (Builder $parts) => $parts->visibleTo($user)->whereNull('category_id'))
+            ->count();
     }
 }

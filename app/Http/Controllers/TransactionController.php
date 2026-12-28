@@ -11,6 +11,7 @@ use App\Models\TransactionPart;
 use App\Models\User;
 use App\Support\CategoryTree;
 use App\Support\Money;
+use App\Support\TransactionFilters;
 use Carbon\CarbonImmutable;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\RedirectResponse;
@@ -25,24 +26,34 @@ class TransactionController extends Controller
 
     private const int MONTHS_SHOWN = 13;
 
+    private const string ALL_MONTHS = 'all';
+
     public function index(Request $request): Response
     {
         /** @var User $user */
         $user = $request->user();
 
-        $monthStart = $this->month($request->query('month'));
-        $monthEnd = $monthStart->endOfMonth();
+        $monthStart = $request->query('month') === self::ALL_MONTHS ? null : $this->month($request->query('month'));
         $accountId = $this->accountFilter($request->query('account'), $user);
+        $filters = TransactionFilters::fromRequest($request, $user);
 
         $inScope = fn (Builder $query) => $query
-            ->whereBetween('booked_on', [$monthStart->toDateString(), $monthEnd->toDateString()])
-            ->when($accountId !== null, fn (Builder $q) => $q->where('account_id', $accountId));
+            ->when($monthStart !== null, fn (Builder $q) => $q->whereBetween(
+                'booked_on',
+                [$monthStart->toDateString(), $monthStart->endOfMonth()->toDateString()],
+            ))
+            ->when($accountId !== null, fn (Builder $q) => $q->where('account_id', $accountId))
+            ->when($filters->hidden, fn (Builder $q) => $filters->applyHidden($q));
 
         $transactions = Transaction::query()
             ->visibleTo($user)
             ->withVisibleAmount($user)
             ->withSum('parts as parts_total_huf_minor', 'amount_huf_minor')
             ->tap($inScope)
+            ->when($filters->hasPartFilter(), fn (Builder $q) => $q->whereHas(
+                'parts',
+                fn (Builder $parts) => $parts->visibleTo($user)->tap($filters->applyToParts(...)),
+            ))
             ->with([
                 'account:id,name,user_id',
                 'parts' => fn ($parts) => $parts->visibleTo($user)->orderBy('sort')->orderBy('id'),
@@ -54,9 +65,14 @@ class TransactionController extends Controller
             ->withQueryString();
 
         return Inertia::render('transactions/index', [
-            'month' => $monthStart->format('Y-m'),
+            'month' => $monthStart?->format('Y-m') ?? self::ALL_MONTHS,
             'months' => $this->months($monthStart),
             'accountId' => $accountId,
+            'filters' => [
+                'category' => $filters->category === null ? '' : (string) $filters->category,
+                'beneficiary' => $filters->beneficiary === null ? '' : (string) $filters->beneficiary,
+                'hidden' => $filters->hidden,
+            ],
             'accounts' => Account::query()
                 ->visibleTo($user)
                 ->with('user:id,name')
@@ -73,7 +89,7 @@ class TransactionController extends Controller
             'users' => User::query()->orderBy('name')->get(['id', 'name', 'is_active'])
                 ->map(fn (User $u) => ['id' => $u->id, 'name' => $u->name, 'is_active' => $u->is_active])->values(),
             'transactions' => $this->rows($transactions, $user),
-            'totals' => ['spending_huf_minor' => $this->spending($user, $inScope)],
+            'totals' => ['spending_huf_minor' => $this->spending($user, $inScope, $filters)],
         ]);
     }
 
@@ -110,7 +126,7 @@ class TransactionController extends Controller
     }
 
     /** @return list<string> the last 13 months, newest first, plus the selected one when it is older */
-    private function months(CarbonImmutable $selected): array
+    private function months(?CarbonImmutable $selected): array
     {
         $current = CarbonImmutable::now(self::DISPLAY_TIME_ZONE)->startOfMonth();
         $months = [];
@@ -119,19 +135,20 @@ class TransactionController extends Controller
             $months[] = $current->subMonthsNoOverflow($i)->format('Y-m');
         }
 
-        if (! in_array($selected->format('Y-m'), $months, true)) {
+        if ($selected !== null && ! in_array($selected->format('Y-m'), $months, true)) {
             $months[] = $selected->format('Y-m');
         }
 
         return $months;
     }
 
-    /** Positive number: the net spending over the visible parts of the whole month. */
-    private function spending(User $user, \Closure $inScope): int
+    /** Positive number: the net spending over the visible parts (the matching ones, under a category or beneficiary filter) in scope. */
+    private function spending(User $user, \Closure $inScope, TransactionFilters $filters): int
     {
         $signed = TransactionPart::query()
             ->visibleTo($user)
             ->whereHas('transaction', $inScope)
+            ->tap($filters->applyToParts(...))
             ->where(fn (Builder $q) => $q
                 ->whereHas('category', fn (Builder $c) => $c->where('type', CategoryType::Expense))
                 ->orWhere(fn (Builder $q) => $q->whereNull('category_id')->where('amount_huf_minor', '<', 0)))

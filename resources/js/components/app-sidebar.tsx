@@ -1,5 +1,5 @@
 import { Link, usePage } from '@inertiajs/react';
-import { Landmark, ListOrdered, Route, Tags, Users } from 'lucide-react';
+import { Inbox, Landmark, ListOrdered, Route, Tags, Users } from 'lucide-react';
 import AppLogo from '@/components/app-logo';
 import { NavMain } from '@/components/nav-main';
 import { NavUser } from '@/components/nav-user';
@@ -13,6 +13,7 @@ import {
     SidebarMenuItem,
     useSidebar,
 } from '@/components/ui/sidebar';
+import { useCurrentUrl } from '@/hooks/use-current-url';
 import { index as transactionsIndex } from '@/routes/transactions';
 import { index as banksIndex } from '@/routes/banks';
 import { index as categoriesIndex } from '@/routes/admin/categories';
@@ -20,18 +21,15 @@ import { index as rulesIndex } from '@/routes/admin/rules';
 import { index as usersIndex } from '@/routes/admin/users';
 import type { NavItem } from '@/types';
 
-const mainNavItems: NavItem[] = [
-    {
-        title: 'Tételek',
-        href: transactionsIndex(),
-        icon: ListOrdered,
-    },
-    {
-        title: 'Bankok',
-        href: banksIndex(),
-        icon: Landmark,
-    },
-];
+const uncategorizedHref = transactionsIndex({
+    query: { month: 'all', category: 'none' },
+});
+
+const bankNavItem: NavItem = {
+    title: 'Bankok',
+    href: banksIndex(),
+    icon: Landmark,
+};
 
 const adminNavItems: NavItem[] = [
     {
@@ -52,7 +50,29 @@ const adminNavItems: NavItem[] = [
 ];
 
 export function AppSidebar() {
-    const { auth } = usePage().props;
+    const { auth, uncategorizedCount } = usePage().props;
+    const { currentUrl } = useCurrentUrl();
+    const { search } = new URL(usePage().url, 'http://localhost');
+    const onUncategorized =
+        currentUrl === transactionsIndex().url &&
+        new URLSearchParams(search).get('category') === 'none';
+    const mainNavItems: NavItem[] = [
+        {
+            title: 'Tételek',
+            href: transactionsIndex(),
+            icon: ListOrdered,
+            isActive:
+                currentUrl === transactionsIndex().url && !onUncategorized,
+        },
+        {
+            title: 'Besorolatlan',
+            href: uncategorizedHref,
+            icon: Inbox,
+            isActive: onUncategorized,
+            badge: uncategorizedCount,
+        },
+        bankNavItem,
+    ];
     const { isMobile, setOpenMobile } = useSidebar();
 
     return (
