@@ -177,11 +177,15 @@ final class Categorizer
         ];
     }
 
-    /** @return array<string, mixed> */
+    /**
+     * An automatic part that lost its match: the automation set its beneficiary, so it clears that too.
+     *
+     * @return array<string, mixed>
+     */
     private function uncategorized(TransactionPart $part): array
     {
         return in_array($part->categorized_by?->value, self::AUTOMATIC, true)
-            ? ['category_id' => null, 'categorized_by' => null]
+            ? ['category_id' => null, 'beneficiary_user_id' => null, 'categorized_by' => null]
             : [];
     }
 

@@ -377,17 +377,23 @@ class CategorizerTest extends TestCase
     public function test_automatic_part_without_a_match_goes_back_to_uncategorized(): void
     {
         $food = $this->expense('Élelmiszer');
-        $byRule = $this->item($this->adminAccount, 'Bolt', part: [
-            'category_id' => $food->id, 'categorized_by' => CategorizedBy::Rule, 'is_hidden' => true,
+        $rule = $this->rule($food, 'bolt', ['beneficiary' => RuleBeneficiary::Payer]);
+        $byRule = $this->item($this->adminAccount, 'Bolt', part: ['is_hidden' => true]);
+        $this->assertSame(1, $this->categorize());
+        $this->assertSame($this->admin->id, $this->part($byRule)->beneficiary_user_id);
+        $rule->delete();
+        $byLearning = $this->item($this->memberAccount, 'Piac', part: [
+            'category_id' => $food->id, 'categorized_by' => CategorizedBy::Learned, 'beneficiary_user_id' => $this->member->id,
         ]);
-        $byLearning = $this->item($this->memberAccount, 'Piac', part: ['category_id' => $food->id, 'categorized_by' => CategorizedBy::Learned]);
         $untouched = $this->item($this->adminAccount, 'Egyéb');
 
         $this->assertSame(2, $this->categorize());
 
-        $this->assertUncategorized($byRule);
+        foreach ([$byRule, $byLearning] as $transaction) {
+            $this->assertUncategorized($transaction);
+            $this->assertNull($this->part($transaction)->beneficiary_user_id);
+        }
         $this->assertTrue($this->part($byRule)->is_hidden);
-        $this->assertUncategorized($byLearning);
         $this->assertFalse($this->part($byLearning)->is_hidden);
         $this->assertUncategorized($untouched);
     }
