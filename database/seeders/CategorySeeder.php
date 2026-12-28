@@ -8,9 +8,12 @@ use App\Models\Category;
 use Illuminate\Database\Seeder;
 
 /**
- * Starting categories from the spec. Safe to run repeatedly: rows are matched by name and parent, and
- * only `type`, `system_key` and `default_beneficiary` of an existing row are refreshed, so the admin's
- * renames, reordering and new categories survive.
+ * Starting categories from the spec. Safe to run on every container start.
+ *
+ * Every run makes sure the two system rows exist (Bevétel/`income`, Átvezetés/`transfer`), matched by
+ * `system_key` and created only when missing; an existing system row is never touched, so renaming it is safe.
+ * The starting list is seeded only on a fresh database, while no non-system category exists. After that the
+ * categories belong to the admin: renamed, edited, moved or deleted rows are never recreated or reset.
  */
 class CategorySeeder extends Seeder
 {
@@ -40,21 +43,32 @@ class CategorySeeder extends Seeder
     {
         $sort = 0;
 
-        foreach (self::EXPENSES as $expense) {
-            $parent = $this->upsert($expense['name'], null, CategoryType::Expense, $expense['beneficiary'], null, $sort += 10);
+        if (! Category::query()->whereNull('system_key')->exists()) {
+            foreach (self::EXPENSES as $expense) {
+                $parent = $this->create($expense['name'], null, CategoryType::Expense, $expense['beneficiary'], null, $sort += 10);
 
-            $childSort = $sort;
-            foreach ($expense['children'] ?? [] as $child) {
-                $this->upsert($child, $parent, CategoryType::Expense, $expense['beneficiary'], null, ++$childSort);
+                $childSort = $sort;
+                foreach ($expense['children'] ?? [] as $child) {
+                    $this->create($child, $parent, CategoryType::Expense, $expense['beneficiary'], null, ++$childSort);
+                }
+                $sort += 100;
             }
-            $sort += 100;
+        } else {
+            $sort = 1900;
         }
 
-        $this->upsert('Bevétel', null, CategoryType::Income, null, 'income', $sort += 10);
-        $this->upsert('Átvezetés', null, CategoryType::Transfer, null, 'transfer', $sort += 10);
+        $this->ensureSystem('income', 'Bevétel', CategoryType::Income, $sort + 10);
+        $this->ensureSystem('transfer', 'Átvezetés', CategoryType::Transfer, $sort + 20);
     }
 
-    private function upsert(
+    private function ensureSystem(string $key, string $name, CategoryType $type, int $sort): void
+    {
+        if (! Category::query()->where('system_key', $key)->exists()) {
+            $this->create($name, null, $type, null, $key, $sort);
+        }
+    }
+
+    private function create(
         string $name,
         ?Category $parent,
         CategoryType $type,
@@ -62,17 +76,13 @@ class CategorySeeder extends Seeder
         ?string $systemKey,
         int $sort,
     ): Category {
-        $category = Category::query()->firstOrNew(['name' => $name, 'parent_id' => $parent?->id]);
-
-        if (! $category->exists) {
-            $category->sort = $sort;
-        }
-
-        $category->type = $type;
-        $category->default_beneficiary = $beneficiary;
-        $category->system_key = $systemKey;
-        $category->save();
-
-        return $category;
+        return Category::query()->create([
+            'name' => $name,
+            'parent_id' => $parent?->id,
+            'type' => $type,
+            'default_beneficiary' => $beneficiary,
+            'system_key' => $systemKey,
+            'sort' => $sort,
+        ]);
     }
 }

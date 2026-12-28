@@ -116,9 +116,21 @@ class VisibilityTest extends TestCase
         $tx = $this->bankTx(owner: $this->member, amountHufMinor: -2500000, parts: [[-1500000, false], [-1000000, true]]);
 
         $row = Transaction::visibleTo($this->member)->withVisibleAmount($this->member)->whereKey($tx)->first();
-        $this->assertSame(-1500000, (int) $row->visible_amount_huf_minor);
-        $this->assertSame(-2500000, (int) Transaction::withVisibleAmount($this->admin)->find($tx->id)->visible_amount_huf_minor);
+        $this->assertSame(-1500000, $row->visible_amount_huf_minor);
+        $this->assertSame(-2500000, Transaction::withVisibleAmount($this->admin)->find($tx->id)->visible_amount_huf_minor);
         $this->assertSame(1, TransactionPart::visibleTo($this->member)->where('transaction_id', $tx->id)->count());
+    }
+
+    public function test_visible_amount_alone_is_zero_for_items_the_member_cannot_see(): void
+    {
+        $this->travelTo('2027-01-10 06:00:00');
+        $inDelay = $this->bankTx(owner: $this->admin);
+        $hiddenAccount = $this->bankTx(owner: $this->admin, accountHidden: true);
+        $this->travelTo('2027-01-10 07:00:00');
+
+        $this->assertSame(0, Transaction::withVisibleAmount($this->member)->find($inDelay->id)->visible_amount_huf_minor);
+        $this->assertSame(0, Transaction::withVisibleAmount($this->member)->find($hiddenAccount->id)->visible_amount_huf_minor);
+        $this->assertSame(-1000000, Transaction::withVisibleAmount($this->admin)->find($inDelay->id)->visible_amount_huf_minor);
     }
 
     public function test_hiding_inside_the_delay_window_means_member_never_sees_it(): void

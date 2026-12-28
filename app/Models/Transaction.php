@@ -86,7 +86,8 @@ class Transaction extends Model
     }
 
     /**
-     * Adds `visible_amount_huf_minor`: the sum of the parts the user may see (all parts for an admin).
+     * Adds `visible_amount_huf_minor` (int): the sum of the parts the user may see through the TransactionPart scope,
+     * so 0 for a transaction the user cannot see; all parts for an admin.
      *
      * @param  Builder<Transaction>  $query
      */
@@ -97,12 +98,9 @@ class Transaction extends Model
         }
 
         $sum = TransactionPart::query()
-            ->selectRaw('coalesce(sum(amount_huf_minor), 0)')
+            ->visibleTo($user)
+            ->selectRaw('coalesce(sum(transaction_parts.amount_huf_minor), 0)::bigint')
             ->whereColumn('transaction_parts.transaction_id', $query->qualifyColumn('id'));
-
-        if (! $user->is_admin) {
-            $sum->where('transaction_parts.is_hidden', false);
-        }
 
         $query->addSelect(['visible_amount_huf_minor' => $sum]);
     }
@@ -114,6 +112,7 @@ class Transaction extends Model
             'booked_on' => 'date',
             'amount_minor' => 'integer',
             'amount_huf_minor' => 'integer',
+            'visible_amount_huf_minor' => 'integer',
             'source' => TransactionSource::class,
             'imported_at' => 'datetime',
             'visible_to_member_at' => 'datetime',
