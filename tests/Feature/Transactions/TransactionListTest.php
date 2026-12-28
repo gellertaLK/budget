@@ -11,6 +11,7 @@ use App\Models\TransactionPart;
 use App\Models\User;
 use Carbon\CarbonImmutable;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Arr;
 use Illuminate\Support\Str;
 use Tests\TestCase;
 
@@ -93,8 +94,9 @@ class TransactionListTest extends TestCase
         $this->travelTo('2027-01-11 06:00:01');
 
         $props = $this->props($this->member, ['month' => '2027-01']);
-        // The category picker lists every category (they are not secret), so the leak check covers the rows and totals.
-        $json = json_encode([$props['transactions'], $props['totals'], $props['accounts']], JSON_UNESCAPED_UNICODE);
+        // The category list is public by design and holds every category name, so it is the one prop left out of the scan.
+        $json = json_encode(Arr::except($props, ['categories']), JSON_UNESCAPED_UNICODE);
+        $this->assertStringNotContainsString('Titkos számla', json_encode($props['categories'], JSON_UNESCAPED_UNICODE));
 
         $rows = collect($props['transactions']['data']);
         $this->assertEqualsCanonicalizing(['Spar', 'Pékség'], $rows->pluck('counterparty_name')->all());
