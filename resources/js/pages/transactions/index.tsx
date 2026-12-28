@@ -1,7 +1,14 @@
-import { Head, Link, router } from '@inertiajs/react';
+import { Head, Link, router, usePage } from '@inertiajs/react';
 import { Eye, EyeOff } from 'lucide-react';
+import { useState } from 'react';
 import Heading from '@/components/heading';
 import { Badge } from '@/components/ui/badge';
+import TransactionEditor, {
+    beneficiaryName,
+    type CategoryOption,
+    type EditorRow,
+    type UserOption,
+} from '@/components/transaction-editor';
 import { Button } from '@/components/ui/button';
 import { formatDate } from '@/lib/format-date';
 import { formatHuf, formatMoney } from '@/lib/money';
@@ -10,19 +17,11 @@ import { hide, index } from '@/routes/transactions';
 
 type AccountOption = { id: number; name: string; owner_name: string };
 
-type Row = {
-    public_id: string;
-    booked_on: string;
-    account_name: string;
-    counterparty_name: string | null;
-    description: string | null;
-    amount_huf_minor: number;
+type Row = EditorRow & {
     amount_minor: number;
     currency: string;
-    category_name: string | null;
-    // Only the admin gets these two.
+    // Only the admin gets this one (`hideable` comes with EditorRow).
     is_hidden?: boolean;
-    hideable?: boolean;
 };
 
 type Page = {
@@ -38,6 +37,8 @@ type Props = {
     months: string[];
     accountId: number | null;
     accounts: AccountOption[];
+    categories: CategoryOption[];
+    users: UserOption[];
     transactions: Page;
     totals: { spending_huf_minor: number };
 };
@@ -55,7 +56,15 @@ function monthLabel(value: string): string {
     });
 }
 
-function TransactionItem({ row }: { row: Row }) {
+function TransactionItem({
+    row,
+    users,
+    onOpen,
+}: {
+    row: Row;
+    users: UserOption[];
+    onOpen: () => void;
+}) {
     const title = row.counterparty_name || row.description || '-';
     const hidden = row.is_hidden === true;
 
@@ -66,37 +75,72 @@ function TransactionItem({ row }: { row: Row }) {
                 hidden && 'opacity-50',
             )}
         >
-            <div className="min-w-0 flex-1">
-                <div className="truncate font-medium">{title}</div>
-                <div className="text-xs text-muted-foreground">
-                    {formatDate(row.booked_on)} · {row.account_name}
-                </div>
-                <div className="mt-1 flex flex-wrap items-center gap-1 text-xs">
-                    <span
-                        className={
-                            row.category_name ? '' : 'text-muted-foreground'
-                        }
-                    >
-                        {row.category_name ?? 'Besorolatlan'}
-                    </span>
-                    {hidden && <Badge variant="secondary">Rejtett</Badge>}
-                </div>
-            </div>
-            <div className="shrink-0 text-right">
-                <div
-                    className={cn(
-                        'font-medium tabular-nums',
-                        row.amount_huf_minor > 0 && 'text-green-600',
-                    )}
-                >
-                    {formatHuf(row.amount_huf_minor)}
-                </div>
-                {row.currency !== 'HUF' && (
-                    <div className="text-xs text-muted-foreground tabular-nums">
-                        {formatMoney(row.amount_minor, row.currency)}
+            <button
+                type="button"
+                className="flex min-h-11 min-w-0 flex-1 items-start gap-3 text-left"
+                onClick={onOpen}
+            >
+                <div className="min-w-0 flex-1">
+                    <div className="truncate font-medium">{title}</div>
+                    <div className="text-xs text-muted-foreground">
+                        {formatDate(row.booked_on)} · {row.account_name}
                     </div>
-                )}
-            </div>
+                    <div className="mt-1 space-y-0.5 text-xs">
+                        {row.parts.map((part, index) => {
+                            const who = beneficiaryName(
+                                part.beneficiary_user_id,
+                                users,
+                            );
+
+                            return (
+                                <div
+                                    key={index}
+                                    className="flex flex-wrap items-center gap-1"
+                                >
+                                    <span
+                                        className={
+                                            part.category_name
+                                                ? ''
+                                                : 'text-muted-foreground'
+                                        }
+                                    >
+                                        {part.category_name ?? 'Besorolatlan'}
+                                    </span>
+                                    {part.auto && (
+                                        <Badge variant="outline">auto</Badge>
+                                    )}
+                                    {who && (
+                                        <span className="text-muted-foreground">
+                                            · {who}
+                                        </span>
+                                    )}
+                                    {row.parts.length > 1 && (
+                                        <span className="text-muted-foreground tabular-nums">
+                                            · {formatHuf(part.amount_huf_minor)}
+                                        </span>
+                                    )}
+                                </div>
+                            );
+                        })}
+                        {hidden && <Badge variant="secondary">Rejtett</Badge>}
+                    </div>
+                </div>
+                <div className="shrink-0 text-right">
+                    <div
+                        className={cn(
+                            'font-medium tabular-nums',
+                            row.amount_huf_minor > 0 && 'text-green-600',
+                        )}
+                    >
+                        {formatHuf(row.amount_huf_minor)}
+                    </div>
+                    {row.currency !== 'HUF' && (
+                        <div className="text-xs text-muted-foreground tabular-nums">
+                            {formatMoney(row.amount_minor, row.currency)}
+                        </div>
+                    )}
+                </div>
+            </button>
             {row.hideable && (
                 <Button
                     type="button"
@@ -125,9 +169,17 @@ export default function Transactions({
     months,
     accountId,
     accounts,
+    categories,
+    users,
     transactions,
     totals,
 }: Props) {
+    const isAdmin = usePage().props.auth.user.is_admin;
+    const [openId, setOpenId] = useState<string | null>(null);
+    // Looked up in the current page data, so a saved row reopens with what the server stored.
+    const openRow =
+        transactions.data.find((r) => r.public_id === openId) ?? null;
+
     const go = (next: { month?: string; account?: string }) => {
         const query: Record<string, string> = {
             month: next.month ?? month,
@@ -193,7 +245,12 @@ export default function Transactions({
                 ) : (
                     <ul className="border-t">
                         {transactions.data.map((row) => (
-                            <TransactionItem key={row.public_id} row={row} />
+                            <TransactionItem
+                                key={row.public_id}
+                                row={row}
+                                users={users}
+                                onOpen={() => setOpenId(row.public_id)}
+                            />
                         ))}
                     </ul>
                 )}
@@ -227,6 +284,13 @@ export default function Transactions({
                     </div>
                 )}
             </div>
+            <TransactionEditor
+                row={openRow}
+                categories={categories}
+                users={users}
+                isAdmin={isAdmin}
+                onClose={() => setOpenId(null)}
+            />
         </>
     );
 }

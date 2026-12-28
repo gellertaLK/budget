@@ -2,12 +2,14 @@
 
 namespace App\Http\Controllers;
 
+use App\Enums\CategorizedBy;
 use App\Enums\CategoryType;
 use App\Http\Requests\HideRequest;
 use App\Models\Account;
 use App\Models\Transaction;
 use App\Models\TransactionPart;
 use App\Models\User;
+use App\Support\CategoryTree;
 use App\Support\Money;
 use Carbon\CarbonImmutable;
 use Illuminate\Database\Eloquent\Builder;
@@ -66,6 +68,9 @@ class TransactionController extends Controller
                     'owner_name' => $account->user->name,
                 ])
                 ->values(),
+            'categories' => CategoryTree::options(),
+            'users' => User::query()->where('is_active', true)->orderBy('name')->get(['id', 'name'])
+                ->map(fn (User $u) => ['id' => $u->id, 'name' => $u->name])->values(),
             'transactions' => $this->rows($transactions, $user),
             'totals' => ['spending_huf_minor' => $this->spending($user, $inScope)],
         ]);
@@ -153,7 +158,11 @@ class TransactionController extends Controller
                 'amount_huf_minor' => $visible,
                 'currency' => $tx->currency,
                 'amount_minor' => $user->is_admin ? $tx->amount_minor : $this->memberAmount($tx, $visible),
-                'category_name' => $tx->parts->first()?->category?->name,
+                'note' => $tx->note,
+                // Lets the editor resolve "aki fizette"; a user id is fine for the member.
+                'account_owner_id' => $tx->account->user_id,
+                // Display order, no part id and no sort: gaps in either would reveal hidden parts to the member.
+                'parts' => $tx->parts->map(fn (TransactionPart $part) => $this->partRow($part, $user))->all(),
             ];
 
             if ($user->is_admin) {
@@ -163,6 +172,24 @@ class TransactionController extends Controller
 
             return $row;
         });
+    }
+
+    /** @return array<string, mixed> */
+    private function partRow(TransactionPart $part, User $user): array
+    {
+        $row = [
+            'amount_huf_minor' => $part->amount_huf_minor,
+            'category_id' => $part->category_id,
+            'category_name' => $part->category?->name,
+            'beneficiary_user_id' => $part->beneficiary_user_id,
+            'auto' => in_array($part->categorized_by, [CategorizedBy::Rule, CategorizedBy::Learned], true),
+        ];
+
+        if ($user->is_admin) {
+            $row['is_hidden'] = $part->is_hidden;
+        }
+
+        return $row;
     }
 
     /** The member's share of the original amount: the visible fraction of the HUF parts. */

@@ -2,6 +2,7 @@
 
 namespace Tests\Feature\Transactions;
 
+use App\Enums\CategorizedBy;
 use App\Enums\CategoryType;
 use App\Models\Account;
 use App\Models\Category;
@@ -92,7 +93,8 @@ class TransactionListTest extends TestCase
         $this->travelTo('2027-01-11 06:00:01');
 
         $props = $this->props($this->member, ['month' => '2027-01']);
-        $json = json_encode($props, JSON_UNESCAPED_UNICODE);
+        // The category picker lists every category (they are not secret), so the leak check covers the rows and totals.
+        $json = json_encode([$props['transactions'], $props['totals'], $props['accounts']], JSON_UNESCAPED_UNICODE);
 
         $rows = collect($props['transactions']['data']);
         $this->assertEqualsCanonicalizing(['Spar', 'Pékség'], $rows->pluck('counterparty_name')->all());
@@ -101,9 +103,12 @@ class TransactionListTest extends TestCase
         }
         $first = $rows->firstWhere('counterparty_name', 'Spar');
         $this->assertSame(-1500000, $first['amount_huf_minor']);
-        $this->assertSame('Élelmiszer', $first['category_name']);
+        $this->assertSame(
+            [['amount_huf_minor' => -1500000, 'category_id' => $food->id, 'category_name' => 'Élelmiszer', 'beneficiary_user_id' => null, 'auto' => false]],
+            $first['parts'],
+        );
         $this->assertSame(-1500000, $first['amount_minor']);
-        $this->assertNull($rows->firstWhere('counterparty_name', 'Pékség')['category_name']);
+        $this->assertNull($rows->firstWhere('counterparty_name', 'Pékség')['parts'][0]['category_name']);
 
         $this->assertStringNotContainsString('is_hidden', $json);
         $this->assertStringNotContainsString('hideable', $json);
@@ -145,6 +150,63 @@ class TransactionListTest extends TestCase
 
         $admin = $this->props($this->admin, ['month' => '2027-01']);
         $this->assertSame(1000 + 5000 + 9000 + 400 + 300, $admin['totals']['spending_huf_minor']);
+    }
+
+    public function test_rows_carry_parts_with_the_auto_flag_and_the_page_carries_categories_and_users(): void
+    {
+        $this->travelTo('2027-01-10 06:00:00');
+        $food = Category::factory()->create(['name' => 'Élelmiszer', 'type' => CategoryType::Expense]);
+        $inactive = User::factory()->create(['is_active' => false]);
+        $account = Account::factory()->for($this->admin)->create();
+
+        $tx = $this->tx($account, '2027-01-05', [[-1000, false, $food], [-500, true, null]], ['note' => 'Hétvégi bevásárlás']);
+        $tx->parts()->orderBy('sort')->first()->update([
+            'categorized_by' => CategorizedBy::Rule,
+            'beneficiary_user_id' => $this->member->id,
+        ]);
+        $tx->parts()->orderBy('sort')->skip(1)->first()->update(['categorized_by' => CategorizedBy::Manual]);
+
+        $props = $this->props($this->admin, ['month' => '2027-01']);
+
+        $row = $props['transactions']['data'][0];
+        $this->assertSame('Hétvégi bevásárlás', $row['note']);
+        $this->assertSame($this->admin->id, $row['account_owner_id']);
+        $this->assertSame([
+            ['amount_huf_minor' => -1000, 'category_id' => $food->id, 'category_name' => 'Élelmiszer', 'beneficiary_user_id' => $this->member->id, 'auto' => true, 'is_hidden' => false],
+            ['amount_huf_minor' => -500, 'category_id' => null, 'category_name' => null, 'beneficiary_user_id' => null, 'auto' => false, 'is_hidden' => true],
+        ], $row['parts']);
+
+        $this->assertSame($food->id, $props['categories'][0]['id']);
+        $this->assertArrayHasKey('children', $props['categories'][0]);
+        $this->assertEqualsCanonicalizing(
+            [['id' => $this->admin->id, 'name' => $this->admin->name], ['id' => $this->member->id, 'name' => $this->member->name]],
+            $props['users'],
+        );
+        $this->assertNotContains($inactive->id, array_column($props['users'], 'id'));
+    }
+
+    public function test_member_rows_carry_only_visible_parts_without_ids_sort_or_flags(): void
+    {
+        $this->travelTo('2027-01-10 06:00:00');
+        $food = Category::factory()->create(['type' => CategoryType::Expense]);
+        $account = Account::factory()->for($this->admin)->create();
+        $this->tx($account, '2027-01-05', [[-1000, true, $food], [-700, false, $food], [-300, false, null]]);
+        $this->travelTo('2027-01-11 06:00:01');
+
+        $row = $this->props($this->member, ['month' => '2027-01'])['transactions']['data'][0];
+
+        $this->assertSame(-1000, $row['amount_huf_minor']);
+        $this->assertCount(2, $row['parts']);
+        foreach ($row['parts'] as $part) {
+            $this->assertEqualsCanonicalizing(
+                ['amount_huf_minor', 'category_id', 'category_name', 'beneficiary_user_id', 'auto'],
+                array_keys($part),
+            );
+        }
+        $this->assertSame([-700, -300], array_column($row['parts'], 'amount_huf_minor'));
+        $this->assertArrayNotHasKey('is_hidden', $row);
+        $this->assertStringNotContainsString('is_hidden', json_encode($row));
+        $this->assertStringNotContainsString('1000', json_encode($row['parts']));
     }
 
     public function test_admin_sees_hidden_rows_flagged(): void
