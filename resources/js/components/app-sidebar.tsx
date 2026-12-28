@@ -1,5 +1,5 @@
 import { Link, usePage } from '@inertiajs/react';
-import { House, Landmark, Users } from 'lucide-react';
+import { Landmark, ListOrdered, Users } from 'lucide-react';
 import AppLogo from '@/components/app-logo';
 import { NavMain } from '@/components/nav-main';
 import { NavUser } from '@/components/nav-user';
@@ -13,16 +13,16 @@ import {
     SidebarMenuItem,
     useSidebar,
 } from '@/components/ui/sidebar';
-import { home } from '@/routes';
+import { index as transactionsIndex } from '@/routes/transactions';
 import { index as banksIndex } from '@/routes/banks';
 import { index as usersIndex } from '@/routes/admin/users';
 import type { NavItem } from '@/types';
 
 const mainNavItems: NavItem[] = [
     {
-        title: 'Kezdőlap',
-        href: home(),
-        icon: House,
+        title: 'Tételek',
+        href: transactionsIndex(),
+        icon: ListOrdered,
     },
     {
         title: 'Bankok',
@@ -50,7 +50,7 @@ export function AppSidebar() {
                     <SidebarMenuItem>
                         <SidebarMenuButton size="lg" asChild>
                             <Link
-                                href={home()}
+                                href={transactionsIndex()}
                                 prefetch
                                 onClick={() => isMobile && setOpenMobile(false)}
                             >

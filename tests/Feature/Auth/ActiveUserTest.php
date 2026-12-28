@@ -16,7 +16,7 @@ class ActiveUserTest extends TestCase
         $this->actingAs($user);
         $user->update(['is_active' => false]);
 
-        $this->get(route('home'))->assertRedirect(route('login'));
+        $this->get(route('transactions.index'))->assertRedirect(route('login'));
 
         $this->assertGuest();
     }

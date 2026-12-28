@@ -32,7 +32,7 @@ import { UserMenuContent } from '@/components/user-menu-content';
 import { useCurrentUrl } from '@/hooks/use-current-url';
 import { useInitials } from '@/hooks/use-initials';
 import { cn, toUrl } from '@/lib/utils';
-import { home } from '@/routes';
+import { index as transactionsIndex } from '@/routes/transactions';
 import type { BreadcrumbItem, NavItem } from '@/types';
 
 type Props = {
@@ -42,7 +42,7 @@ type Props = {
 const mainNavItems: NavItem[] = [
     {
         title: 'Játék',
-        href: home(),
+        href: transactionsIndex(),
         icon: LayoutGrid,
     },
 ];
@@ -135,7 +135,7 @@ export function AppHeader({ breadcrumbs = [] }: Props) {
                     </div>
 
                     <Link
-                        href={home()}
+                        href={transactionsIndex()}
                         prefetch
                         className="flex items-center space-x-2"
                     >

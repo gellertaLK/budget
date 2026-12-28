@@ -6,6 +6,7 @@ use App\Enums\TransactionSource;
 use App\Models\Account;
 use App\Models\Transaction;
 use App\Rates\ExchangeRates;
+use App\Support\Money;
 use Carbon\CarbonImmutable;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
@@ -65,7 +66,7 @@ final class TransactionIngestor
                 'booked_on' => $bookedOn,
                 'amount_minor' => (int) $amountMinor,
                 'currency' => $item->currency,
-                'amount_huf_minor' => (int) $this->roundHalfAwayFromZero(bcmul($amountMinor, $rate, 6)),
+                'amount_huf_minor' => (int) Money::roundHalfAwayFromZero(bcmul($amountMinor, $rate, 6)),
                 'counterparty_name' => $item->counterpartyName,
                 'counterparty_iban' => $iban,
                 'description' => $item->description,
@@ -121,7 +122,7 @@ final class TransactionIngestor
     private function toMinor(string $amount): string
     {
         /** @var numeric-string $amount */
-        return $this->roundHalfAwayFromZero(bcmul($amount, '100', 6));
+        return Money::roundHalfAwayFromZero(bcmul($amount, '100', 6));
     }
 
     /**
@@ -131,22 +132,5 @@ final class TransactionIngestor
     private function negate(string $value): string
     {
         return $value === '0' ? '0' : bcmul($value, '-1', 0);
-    }
-
-    /**
-     * Rounds a decimal string to an integer string, halves away from zero.
-     *
-     * @param  numeric-string  $value
-     * @return numeric-string
-     */
-    private function roundHalfAwayFromZero(string $value): string
-    {
-        $rounded = str_starts_with($value, '-')
-            ? bcsub($value, '0.5', 6)
-            : bcadd($value, '0.5', 6);
-
-        $integer = bcadd($rounded, '0', 0);
-
-        return $integer === '-0' ? '0' : $integer;
     }
 }

@@ -27,7 +27,7 @@ class LocaleTest extends TestCase
     public function test_shared_user_props_expose_admin_flag_only(): void
     {
         $this->actingAs(User::factory()->admin()->create(['username' => 'boss']))
-            ->get(route('home'))
+            ->get(route('transactions.index'))
             ->assertInertia(fn ($page) => $page
                 ->where('auth.user.username', 'boss')
                 ->where('auth.user.is_admin', true)

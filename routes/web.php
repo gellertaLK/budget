@@ -2,10 +2,14 @@
 
 use App\Http\Controllers\AccountController;
 use App\Http\Controllers\BankConnectionController;
+use App\Http\Controllers\TransactionController;
 use Illuminate\Support\Facades\Route;
 
 Route::middleware('auth')->group(function () {
-    Route::inertia('/', 'home')->name('home');
+    Route::redirect('/', '/transactions');
+
+    Route::get('transactions', [TransactionController::class, 'index'])->name('transactions.index');
+    Route::patch('transactions/{transaction}/hidden', [TransactionController::class, 'hide'])->name('transactions.hide');
 
     Route::get('banks', [BankConnectionController::class, 'index'])->name('banks.index');
     Route::post('banks', [BankConnectionController::class, 'store'])->name('banks.store');

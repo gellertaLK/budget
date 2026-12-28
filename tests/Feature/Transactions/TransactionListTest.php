@@ -1,0 +1,267 @@
+<?php
+
+namespace Tests\Feature\Transactions;
+
+use App\Enums\CategoryType;
+use App\Models\Account;
+use App\Models\Category;
+use App\Models\Transaction;
+use App\Models\TransactionPart;
+use App\Models\User;
+use Carbon\CarbonImmutable;
+use Illuminate\Foundation\Testing\RefreshDatabase;
+use Tests\TestCase;
+
+class TransactionListTest extends TestCase
+{
+    use RefreshDatabase;
+
+    private User $admin;
+
+    private User $member;
+
+    protected function setUp(): void
+    {
+        parent::setUp();
+
+        $this->admin = User::factory()->admin()->create();
+        $this->member = User::factory()->create();
+    }
+
+    /**
+     * @param  list<array{int, bool, ?Category}>  $parts  [amount_huf_minor, is_hidden, category] per part, in sort order
+     * @param  array<string, mixed>  $attributes
+     */
+    private function tx(Account $account, string $bookedOn, array $parts, array $attributes = []): Transaction
+    {
+        $total = array_sum(array_column($parts, 0));
+        $importedAt = CarbonImmutable::parse('2027-01-10 06:00:00');
+
+        $tx = Transaction::factory()->forAccount($account)->create($attributes + [
+            'booked_on' => $bookedOn,
+            'amount_minor' => $total,
+            'amount_huf_minor' => $total,
+            'imported_at' => $importedAt,
+            'visible_to_member_at' => Transaction::memberVisibleAt($account, $importedAt),
+        ]);
+
+        foreach ($parts as $sort => [$amount, $hidden, $category]) {
+            TransactionPart::factory()->for($tx)->create([
+                'amount_huf_minor' => $amount,
+                'is_hidden' => $hidden,
+                'category_id' => $category?->id,
+                'sort' => $sort,
+            ]);
+        }
+
+        return $tx;
+    }
+
+    private function props(User $user, array $query = []): array
+    {
+        return $this->actingAs($user)
+            ->get(route('transactions.index', $query))
+            ->assertOk()
+            ->viewData('page')['props'];
+    }
+
+    public function test_member_props_never_contain_hidden_data(): void
+    {
+        $this->travelTo('2027-01-10 06:00:00');
+        $food = Category::factory()->create(['name' => 'Élelmiszer', 'type' => CategoryType::Expense]);
+        $secret = Category::factory()->create(['name' => 'Titkos kategória', 'type' => CategoryType::Expense]);
+
+        $cib = Account::factory()->for($this->admin)->create(['name' => 'CIB közös']);
+        $secretAccount = Account::factory()->for($this->admin)->hidden()->create(['name' => 'Titkos számla']);
+        $memberAccount = Account::factory()->for($this->member)->create(['name' => 'Anna OTP']);
+
+        $first = $this->tx($cib, '2027-01-05', [[-1500000, false, $food], [-1000000, true, $secret]], [
+            'counterparty_name' => 'Spar',
+        ]);
+        $this->tx($secretAccount, '2027-01-06', [[-777777, false, $food]], ['counterparty_name' => 'Rejtett bolt']);
+        // An admin item the member may not see yet: imported just now, so still inside the 24 hour delay.
+        $this->tx($cib, '2027-01-07', [[-333333, false, $food]], [
+            'counterparty_name' => 'Késleltetett bolt',
+            'imported_at' => '2027-01-11 00:00:00',
+            'visible_to_member_at' => '2027-01-12 00:00:00',
+        ]);
+        $memberTx = $this->tx($memberAccount, '2027-01-08', [[-200000, false, null]], ['counterparty_name' => 'Pékség']);
+
+        // Only the first item is past its delay: it was imported at 06:00 on the 10th and the delay is 24 hours.
+        $this->travelTo('2027-01-11 06:00:01');
+
+        $props = $this->props($this->member, ['month' => '2027-01']);
+        $json = json_encode($props, JSON_UNESCAPED_UNICODE);
+
+        $rows = collect($props['transactions']['data']);
+        $this->assertEqualsCanonicalizing([$first->id, $memberTx->id], $rows->pluck('id')->all());
+        $this->assertSame(-1500000, $rows->firstWhere('id', $first->id)['amount_huf_minor']);
+        $this->assertSame('Élelmiszer', $rows->firstWhere('id', $first->id)['category_name']);
+        $this->assertNull($rows->firstWhere('id', $memberTx->id)['category_name']);
+
+        $this->assertStringNotContainsString('is_hidden', $json);
+        $this->assertStringNotContainsString('hideable', $json);
+        $this->assertStringNotContainsString('Titkos', $json);
+        $this->assertStringNotContainsString('Rejtett bolt', $json);
+        $this->assertStringNotContainsString('Késleltetett', $json);
+        $this->assertStringNotContainsString('1000000', $json);
+        $this->assertStringNotContainsString('777777', $json);
+        $this->assertStringNotContainsString('333333', $json);
+        $this->assertEqualsCanonicalizing(['CIB közös', 'Anna OTP'], collect($props['accounts'])->pluck('name')->all());
+        $this->assertSame(1500000 + 200000, $props['totals']['spending_huf_minor']);
+    }
+
+    public function test_member_totals_ignore_hidden_and_delayed_parts(): void
+    {
+        $this->travelTo('2027-01-10 06:00:00');
+        $expense = Category::factory()->create(['type' => CategoryType::Expense]);
+        $income = Category::factory()->create(['type' => CategoryType::Income]);
+        $cib = Account::factory()->for($this->admin)->create();
+        $own = Account::factory()->for($this->member)->create();
+
+        $this->tx($cib, '2027-01-03', [[-1000, false, $expense], [-5000, true, $expense]]);
+        $this->tx($cib, '2027-01-04', [[-9000, false, $expense]], [
+            'visible_to_member_at' => '2027-01-12 00:00:00',
+        ]);
+        $this->tx($own, '2027-01-05', [[-400, false, null], [250, false, null], [90000, false, $income]]);
+        $this->tx($own, '2027-01-06', [[-300, false, $expense]]);
+        $this->tx($own, '2027-02-01', [[-800000, false, $expense]]);
+
+        $this->travelTo('2027-01-11 06:00:01');
+        $props = $this->props($this->member, ['month' => '2027-01']);
+
+        // Visible: -1000 (cib), -400 uncategorized, -300; the +250 uncategorized credit is ignored.
+        $this->assertSame(1700, $props['totals']['spending_huf_minor']);
+
+        $byAccount = $this->props($this->member, ['month' => '2027-01', 'account' => $cib->id]);
+        $this->assertSame(1000, $byAccount['totals']['spending_huf_minor']);
+
+        $admin = $this->props($this->admin, ['month' => '2027-01']);
+        $this->assertSame(1000 + 5000 + 9000 + 400 + 300, $admin['totals']['spending_huf_minor']);
+    }
+
+    public function test_admin_sees_hidden_rows_flagged(): void
+    {
+        $mine = Account::factory()->for($this->admin)->create();
+        $theirs = Account::factory()->for($this->member)->create();
+        $hidden = $this->tx($mine, '2027-01-03', [[-100, true, null], [-200, true, null]]);
+        $partly = $this->tx($mine, '2027-01-04', [[-100, true, null], [-200, false, null]]);
+        $memberTx = $this->tx($theirs, '2027-01-05', [[-300, false, null]]);
+
+        $rows = collect($this->props($this->admin, ['month' => '2027-01'])['transactions']['data'])->keyBy('id');
+
+        $this->assertTrue($rows[$hidden->id]['is_hidden']);
+        $this->assertTrue($rows[$hidden->id]['hideable']);
+        $this->assertFalse($rows[$partly->id]['is_hidden']);
+        $this->assertFalse($rows[$memberTx->id]['is_hidden']);
+        $this->assertFalse($rows[$memberTx->id]['hideable']);
+        $this->assertSame(-300, $rows[$partly->id]['amount_huf_minor']);
+    }
+
+    public function test_admin_can_hide_and_unhide_own_transaction(): void
+    {
+        $account = Account::factory()->for($this->admin)->create();
+        $tx = $this->tx($account, '2027-01-03', [[-100, false, null], [-200, false, null]]);
+
+        $this->actingAs($this->admin)
+            ->from(route('transactions.index'))
+            ->patch(route('transactions.hide', $tx), ['hidden' => true])
+            ->assertRedirect(route('transactions.index'));
+        $this->assertSame(0, $tx->parts()->where('is_hidden', false)->count());
+
+        $this->actingAs($this->admin)
+            ->patch(route('transactions.hide', $tx), ['hidden' => false])
+            ->assertRedirect();
+        $this->assertSame(0, $tx->parts()->where('is_hidden', true)->count());
+    }
+
+    public function test_admin_cannot_hide_member_transaction_and_member_cannot_hide(): void
+    {
+        $own = Account::factory()->for($this->admin)->create();
+        $theirs = Account::factory()->for($this->member)->create();
+        $memberTx = $this->tx($theirs, '2027-01-03', [[-100, false, null]]);
+        $adminTx = $this->tx($own, '2027-01-03', [[-100, false, null]], ['visible_to_member_at' => now()->subDay()]);
+
+        $this->actingAs($this->admin)->patch(route('transactions.hide', $memberTx), ['hidden' => true])->assertForbidden();
+        $this->actingAs($this->member)->patch(route('transactions.hide', $adminTx), ['hidden' => true])->assertForbidden();
+        $this->actingAs($this->member)->patch(route('transactions.hide', $memberTx), ['hidden' => true])->assertForbidden();
+
+        $this->assertSame(0, TransactionPart::query()->where('is_hidden', true)->count());
+    }
+
+    public function test_non_huf_amount_is_scaled_for_member_when_parts_hidden(): void
+    {
+        $account = Account::factory()->for($this->admin)->create(['currency' => 'EUR']);
+        $tx = $this->tx($account, '2027-01-03', [[-200000, false, null], [-200000, true, null]], [
+            'currency' => 'EUR',
+            'amount_minor' => -1000,
+            'amount_huf_minor' => -400000,
+            'visible_to_member_at' => now()->subDay(),
+        ]);
+
+        $member = collect($this->props($this->member, ['month' => '2027-01'])['transactions']['data'])->firstWhere('id', $tx->id);
+        $this->assertSame(-500, $member['amount_minor']);
+        $this->assertSame(-200000, $member['amount_huf_minor']);
+        $this->assertSame('EUR', $member['currency']);
+
+        $admin = collect($this->props($this->admin, ['month' => '2027-01'])['transactions']['data'])->firstWhere('id', $tx->id);
+        $this->assertSame(-1000, $admin['amount_minor']);
+    }
+
+    public function test_non_huf_scaling_rounds_half_away_from_zero(): void
+    {
+        $account = Account::factory()->for($this->admin)->create(['currency' => 'EUR']);
+        $tx = $this->tx($account, '2027-01-03', [[-100000, false, null], [-200000, true, null]], [
+            'currency' => 'EUR',
+            'amount_minor' => -1001,
+            'amount_huf_minor' => -300000,
+            'visible_to_member_at' => now()->subDay(),
+        ]);
+
+        // -1001 / 3 = -333.67 -> -334
+        $row = collect($this->props($this->member, ['month' => '2027-01'])['transactions']['data'])->firstWhere('id', $tx->id);
+        $this->assertSame(-334, $row['amount_minor']);
+    }
+
+    public function test_month_and_account_filters(): void
+    {
+        $a = Account::factory()->for($this->admin)->create(['name' => 'A számla']);
+        $b = Account::factory()->for($this->admin)->create(['name' => 'B számla']);
+        $inJanA = $this->tx($a, '2027-01-31', [[-100, false, null]]);
+        $inJanB = $this->tx($b, '2027-01-01', [[-100, false, null]]);
+        $inFeb = $this->tx($a, '2027-02-01', [[-100, false, null]]);
+
+        $ids = fn (array $query) => collect($this->props($this->admin, $query)['transactions']['data'])->pluck('id')->all();
+
+        $this->assertEqualsCanonicalizing([$inJanA->id, $inJanB->id], $ids(['month' => '2027-01']));
+        $this->assertSame([$inFeb->id], $ids(['month' => '2027-02']));
+        $this->assertSame([$inJanB->id], $ids(['month' => '2027-01', 'account' => $b->id]));
+
+        $this->travelTo('2027-02-15 12:00:00');
+        $props = $this->props($this->admin, ['month' => 'nonsense']);
+        $this->assertSame('2027-02', $props['month']);
+        $this->assertCount(13, $props['months']);
+        $this->assertSame('2027-02', $props['months'][0]);
+        $this->assertSame([$inFeb->id], collect($props['transactions']['data'])->pluck('id')->all());
+    }
+
+    public function test_account_filter_on_invisible_account_is_404(): void
+    {
+        $hidden = Account::factory()->for($this->admin)->hidden()->create();
+
+        $this->actingAs($this->member)->get(route('transactions.index', ['account' => $hidden->id]))->assertNotFound();
+        $this->actingAs($this->member)->get(route('transactions.index', ['account' => 999999]))->assertNotFound();
+        $this->actingAs($this->member)->get(route('transactions.index', ['account' => 'abc']))->assertNotFound();
+        $this->actingAs($this->admin)->get(route('transactions.index', ['account' => $hidden->id]))->assertOk();
+    }
+
+    public function test_root_redirects_to_transactions(): void
+    {
+        $this->actingAs($this->member)->get('/')->assertRedirect(route('transactions.index'));
+    }
+
+    public function test_guests_are_sent_to_login_from_root(): void
+    {
+        $this->get('/')->assertRedirect(route('login'));
+    }
+}

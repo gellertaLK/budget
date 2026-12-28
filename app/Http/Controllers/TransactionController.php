@@ -1,0 +1,185 @@
+<?php
+
+namespace App\Http\Controllers;
+
+use App\Enums\CategoryType;
+use App\Http\Requests\HideRequest;
+use App\Models\Account;
+use App\Models\Transaction;
+use App\Models\TransactionPart;
+use App\Models\User;
+use App\Support\Money;
+use Carbon\CarbonImmutable;
+use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Http\RedirectResponse;
+use Illuminate\Http\Request;
+use Illuminate\Pagination\LengthAwarePaginator;
+use Inertia\Inertia;
+use Inertia\Response;
+
+class TransactionController extends Controller
+{
+    private const string DISPLAY_TIME_ZONE = 'Europe/Budapest';
+
+    private const int MONTHS_SHOWN = 13;
+
+    public function index(Request $request): Response
+    {
+        /** @var User $user */
+        $user = $request->user();
+
+        $monthStart = $this->month($request->query('month'));
+        $monthEnd = $monthStart->endOfMonth();
+        $accountId = $this->accountFilter($request->query('account'), $user);
+
+        $inScope = fn (Builder $query) => $query
+            ->whereBetween('booked_on', [$monthStart->toDateString(), $monthEnd->toDateString()])
+            ->when($accountId !== null, fn (Builder $q) => $q->where('account_id', $accountId));
+
+        $transactions = Transaction::query()
+            ->visibleTo($user)
+            ->withVisibleAmount($user)
+            ->withSum('parts as parts_total_huf_minor', 'amount_huf_minor')
+            ->tap($inScope)
+            ->with([
+                'account:id,name,user_id',
+                'parts' => fn ($parts) => $parts->visibleTo($user)->orderBy('sort')->orderBy('id'),
+                'parts.category:id,name',
+            ])
+            ->orderByDesc('booked_on')
+            ->orderByDesc('id')
+            ->paginate(100)
+            ->withQueryString();
+
+        return Inertia::render('transactions/index', [
+            'month' => $monthStart->format('Y-m'),
+            'months' => $this->months($monthStart),
+            'accountId' => $accountId,
+            'accounts' => Account::query()
+                ->visibleTo($user)
+                ->with('user:id,name')
+                ->orderBy('name')
+                ->get()
+                ->map(fn (Account $account) => [
+                    'id' => $account->id,
+                    'name' => $account->name,
+                    'owner_name' => $account->user->name,
+                ])
+                ->values(),
+            'transactions' => $this->rows($transactions, $user),
+            'totals' => ['spending_huf_minor' => $this->spending($user, $inScope)],
+        ]);
+    }
+
+    public function hide(HideRequest $request, Transaction $transaction): RedirectResponse
+    {
+        $transaction->parts()->update(['is_hidden' => $request->boolean('hidden')]);
+
+        return back();
+    }
+
+    /** Any valid Y-m, else the current Budapest month. */
+    private function month(mixed $value): CarbonImmutable
+    {
+        if (is_string($value) && preg_match('/^\d{4}-(0[1-9]|1[0-2])$/', $value) === 1) {
+            return CarbonImmutable::createFromFormat('!Y-m', $value, self::DISPLAY_TIME_ZONE)->startOfMonth();
+        }
+
+        return CarbonImmutable::now(self::DISPLAY_TIME_ZONE)->startOfMonth();
+    }
+
+    /** An account the user may see, else 404 (the same answer for a hidden and a missing one). */
+    private function accountFilter(mixed $value, User $user): ?int
+    {
+        if ($value === null || $value === '') {
+            return null;
+        }
+
+        $valid = is_string($value) && ctype_digit($value) && strlen($value) <= 18
+            && Account::query()->visibleTo($user)->whereKey((int) $value)->exists();
+
+        abort_unless($valid, 404);
+
+        return (int) $value;
+    }
+
+    /** @return list<string> the last 13 months, newest first, plus the selected one when it is older */
+    private function months(CarbonImmutable $selected): array
+    {
+        $current = CarbonImmutable::now(self::DISPLAY_TIME_ZONE)->startOfMonth();
+        $months = [];
+
+        for ($i = 0; $i < self::MONTHS_SHOWN; $i++) {
+            $months[] = $current->subMonthsNoOverflow($i)->format('Y-m');
+        }
+
+        if (! in_array($selected->format('Y-m'), $months, true)) {
+            $months[] = $selected->format('Y-m');
+        }
+
+        return $months;
+    }
+
+    /** Positive number: the net spending over the visible parts of the whole month. */
+    private function spending(User $user, \Closure $inScope): int
+    {
+        $signed = TransactionPart::query()
+            ->visibleTo($user)
+            ->whereHas('transaction', $inScope)
+            ->where(fn (Builder $q) => $q
+                ->whereHas('category', fn (Builder $c) => $c->where('type', CategoryType::Expense))
+                ->orWhere(fn (Builder $q) => $q->whereNull('category_id')->where('amount_huf_minor', '<', 0)))
+            ->sum('amount_huf_minor');
+
+        return -(int) $signed;
+    }
+
+    /**
+     * @param  LengthAwarePaginator<int, Transaction>  $transactions
+     * @return LengthAwarePaginator<int, array<string, mixed>>
+     */
+    private function rows(LengthAwarePaginator $transactions, User $user): LengthAwarePaginator
+    {
+        return $transactions->through(function (Transaction $tx) use ($user) {
+            $visible = (int) $tx->visible_amount_huf_minor;
+            /** @var array<string, mixed> $row */
+            $row = [
+                'id' => $tx->id,
+                'booked_on' => $tx->booked_on->toDateString(),
+                'account_name' => $tx->account->name,
+                'counterparty_name' => $tx->counterparty_name,
+                'description' => $tx->description,
+                'amount_huf_minor' => $visible,
+                'currency' => $tx->currency,
+                'amount_minor' => $user->is_admin ? $tx->amount_minor : $this->memberAmount($tx, $visible),
+                'category_name' => $tx->parts->first()?->category?->name,
+            ];
+
+            if ($user->is_admin) {
+                $row['is_hidden'] = $tx->parts->isNotEmpty() && $tx->parts->every(fn (TransactionPart $part) => $part->is_hidden);
+                $row['hideable'] = $tx->account->user_id === $user->id;
+            }
+
+            return $row;
+        });
+    }
+
+    /** The member's share of the original amount: the visible fraction of the HUF parts. */
+    private function memberAmount(Transaction $tx, int $visible): int
+    {
+        if ($tx->currency === 'HUF') {
+            return $visible;
+        }
+
+        $total = (int) $tx->parts_total_huf_minor;
+
+        if ($total === 0) {
+            return $visible === $total ? $tx->amount_minor : 0;
+        }
+
+        /** @var numeric-string $scaled */
+        $scaled = bcdiv(bcmul((string) $tx->amount_minor, (string) $visible, 0), (string) $total, 6);
+
+        return (int) Money::roundHalfAwayFromZero($scaled);
+    }
+}

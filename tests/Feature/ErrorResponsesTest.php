@@ -27,7 +27,7 @@ class ErrorResponsesTest extends TestCase
     {
         $this->enforceCsrf();
         $user = User::factory()->create();
-        $page = route('home');
+        $page = route('transactions.index');
 
         $this->actingAs($user)
             ->from($page)
@@ -43,7 +43,7 @@ class ErrorResponsesTest extends TestCase
 
         $this->from($page)
             ->post(route('logout'), ['_token' => $token])
-            ->assertRedirect($page)
+            ->assertRedirect(url('/'))
             ->assertInertiaFlashMissing('toast');
         $this->assertGuest();
     }

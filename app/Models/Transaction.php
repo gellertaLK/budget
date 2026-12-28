@@ -34,6 +34,7 @@ use Illuminate\Support\Carbon;
  * @property Carbon|null $created_at
  * @property Carbon|null $updated_at
  * @property int|string|null $visible_amount_huf_minor Set by withVisibleAmount()
+ * @property int|string|null $parts_total_huf_minor Set by withSum('parts', 'amount_huf_minor')
  */
 #[Fillable([
     'account_id', 'booked_on', 'amount_minor', 'currency', 'amount_huf_minor', 'counterparty_name',
