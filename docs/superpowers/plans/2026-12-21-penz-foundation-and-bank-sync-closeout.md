@@ -6,9 +6,9 @@ Plan: `docs/superpowers/plans/2026-12-21-penz-foundation-and-bank-sync.md`. Exec
 
 - Enable Banking restricted mode only exposes accounts that were first linked in the Control Panel. A bank linked in the app without that returns an authorized session with 0 accounts.
 - First sync, 2026-12-28:
-  - **CIB:** the API refuses 12 months; the 89-day fallback fired (from 2026-09-30). The owner says CIB offers only 6 months of statements for download.
-  - **Revolut** (owner): full 12 months via the API.
-  - **UniCredit:** full 12 months via the API.
+    - **CIB:** the API refuses 12 months; the 89-day fallback fired (from 2026-09-30). The owner says CIB offers only 6 months of statements for download.
+    - **Revolut** (owner): full 12 months via the API.
+    - **UniCredit:** full 12 months via the API.
 - Enable Banking lists Revolut under HU as well as LT. The catalog now adds the LT entry only when HU lacks it (`411588c`).
 - The member (wife) is not onboarded yet, by the owner's choice (2026-12-28): her OTP/Revolut linking and the Pixel 8a device test (Task 3 Step 8) are still open.
 
@@ -16,9 +16,9 @@ Plan: `docs/superpowers/plans/2026-12-21-penz-foundation-and-bank-sync.md`. Exec
 
 Verbatim from the execution ledger, in order. Each says what it costs if wrong.
 
-- - Ruling: work on branch `plan-1` in place in F:\myProjects\Penz, no git worktree — the plan's Global Constraints fix the repo path and the Docker dev env (compose project, bind mounts, ports) is bound to that folder — cost if wrong: none beyond a less isolated checkout; no other work happens in this repo.
-- - Ruling: app renamed Pénz → Budget (owner, 2026-12-21); plan+spec texts updated in daee4b7 — cost if wrong: a rename pass.
-- - Ruling: implementer subagents do only local repo work (files, tests, commits). Owner steps, server (SSH) steps and [deploy] steps are done by the controller — secrets and the single-host SSH permission stay with the controller — cost if wrong: none.
+-   - Ruling: work on branch `plan-1` in place in F:\myProjects\Penz, no git worktree — the plan's Global Constraints fix the repo path and the Docker dev env (compose project, bind mounts, ports) is bound to that folder — cost if wrong: none beyond a less isolated checkout; no other work happens in this repo.
+-   - Ruling: app renamed Pénz → Budget (owner, 2026-12-21); plan+spec texts updated in daee4b7 — cost if wrong: a rename pass.
+-   - Ruling: implementer subagents do only local repo work (files, tests, commits). Owner steps, server (SSH) steps and [deploy] steps are done by the controller — secrets and the single-host SSH permission stay with the controller — cost if wrong: none.
 - Task 2: Ruling: the owner-side Step 6 checks (create admin, phone login, wife's user) run asynchronously while Task 3 proceeds; they fold into Task 3 Step 8's device session at the latest — they need the owner's own terminal/phone and block nothing in T3 Steps 1–4 — cost if wrong: a login issue surfaces a few hours later, before the T3 deploy
 - Task 3: Ruling: Step 5 (server VAPID keys) runs right after the Step 7 deploy, not before — the live image lacks the webpush package until then; command: `compose run --rm --no-deps -T app php artisan webpush:vapid --show --no-ansi | grep '^VAPID_(PUBLIC|PRIVATE)_KEY=.+'` into a 600 temp file, append it plus VAPID_SUBJECT to /srv/budget/.env, then `compose up -d --wait` to recreate with the new env — cost if wrong: push fails until keys are fixed; nothing else depends on them
 - Task 3: Ruling: reviewer Minor „router.post has no onError, busy cleared before the request ends” re-graded Important — a rejected subscription is a silent failure of the one feature the device gate tests — cost if wrong: one small extra change
