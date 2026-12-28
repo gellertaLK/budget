@@ -37,7 +37,7 @@ self.addEventListener('push', (event) => {
     );
 });
 
-/** Resolves a notification link and keeps it same-origin; anything else becomes `/`. */
+/** Resolves a notification link to an absolute same-origin URL; anything else becomes `/`. */
 function safeUrl(value) {
     if (typeof value !== 'string') {
         return '/';
@@ -46,9 +46,7 @@ function safeUrl(value) {
     try {
         const u = new URL(value, self.location.origin);
 
-        return u.origin === self.location.origin
-            ? u.pathname + u.search + u.hash
-            : '/';
+        return u.origin === self.location.origin ? u.href : '/';
     } catch {
         return '/';
     }
