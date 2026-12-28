@@ -10,6 +10,7 @@ return new class extends Migration
     {
         Schema::table('transactions', function (Blueprint $table) {
             $table->foreignId('transfer_peer_id')->nullable()->constrained('transactions')->nullOnDelete();
+            $table->index('transfer_peer_id');
         });
     }
 
