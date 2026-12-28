@@ -73,6 +73,25 @@ class BankLinkTest extends TestCase
                 ->missing('connections.0.accounts.0.is_hidden'));
     }
 
+    public function test_index_lists_revolut_once_when_the_hungarian_list_already_has_it(): void
+    {
+        $this->fakeApi([
+            'api.enablebanking.com/aspsps*' => fn (Request $r) => Http::response(['aspsps' => str_contains($r->url(), 'country=LT')
+                ? [['name' => 'Revolut', 'country' => 'LT', 'maximum_consent_validity' => 7776000]]
+                : [
+                    ['name' => 'Teszt Bank', 'country' => 'HU', 'maximum_consent_validity' => 15552000],
+                    ['name' => 'Revolut', 'country' => 'HU', 'maximum_consent_validity' => 7776000],
+                ]]),
+        ]);
+
+        $this->actingAs(User::factory()->create())->get(route('banks.index'))
+            ->assertInertia(fn (Assert $page) => $page
+                ->where('banks', [
+                    ['name' => 'Revolut', 'country' => 'HU'],
+                    ['name' => 'Teszt Bank', 'country' => 'HU'],
+                ]));
+    }
+
     public function test_index_renders_when_enable_banking_is_not_configured(): void
     {
         config(['services.enablebanking.app_id' => null]);

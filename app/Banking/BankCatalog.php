@@ -7,7 +7,7 @@ use Illuminate\Support\Facades\Log;
 use LogicException;
 
 /**
- * The banks a user may link: every Hungarian bank plus Revolut (Lithuania).
+ * The banks a user may link: every Hungarian bank, plus Revolut from Lithuania when the Hungarian list lacks it.
  * Cached for a day; a failed lookup is never cached.
  */
 final class BankCatalog
@@ -25,12 +25,15 @@ final class BankCatalog
     {
         // Plain scalar arrays: the cache store does not allow unserializing objects.
         $rows = Cache::remember(self::CACHE_KEY, now()->addDay(), function (): array {
-            $revolut = array_filter(
-                $this->client->aspsps('LT'),
-                fn (AspspData $aspsp) => $aspsp->name === 'Revolut',
-            );
+            $banks = $this->client->aspsps('HU');
 
-            $banks = [...$this->client->aspsps('HU'), ...$revolut];
+            // Enable Banking may list Revolut under Hungary too; then the Lithuanian entry would be a duplicate.
+            if (! in_array('Revolut', array_map(fn (AspspData $a) => $a->name, $banks), true)) {
+                $banks = [...$banks, ...array_filter(
+                    $this->client->aspsps('LT'),
+                    fn (AspspData $aspsp) => $aspsp->name === 'Revolut',
+                )];
+            }
             usort($banks, fn (AspspData $a, AspspData $b) => strcasecmp($a->name, $b->name));
 
             return array_map(fn (AspspData $a) => [
