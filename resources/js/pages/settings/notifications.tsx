@@ -39,18 +39,23 @@ export default function Notifications() {
         setError(null);
         setBusy(true);
 
+        // Once the visit starts, its onFinish clears busy instead.
+        let visitStarted = false;
+
         try {
             if (!vapidPublicKey) {
                 throw new Error('Hiányzik a szerver kulcsa.');
             }
 
-            const registration =
-                await navigator.serviceWorker.register('/sw.js');
-            await navigator.serviceWorker.ready;
-
+            // iOS only allows the prompt within the click's user activation,
+            // so ask before awaiting anything else.
             if ((await Notification.requestPermission()) !== 'granted') {
                 throw new Error('Az értesítések nincsenek engedélyezve.');
             }
+
+            const registration =
+                await navigator.serviceWorker.register('/sw.js');
+            await navigator.serviceWorker.ready;
 
             const subscription =
                 (await registration.pushManager.getSubscription()) ??
@@ -62,6 +67,7 @@ export default function Notifications() {
             const json = subscription.toJSON();
             const encodings = PushManager.supportedContentEncodings ?? [];
 
+            visitStarted = true;
             router.post(
                 store(),
                 {
@@ -74,6 +80,9 @@ export default function Notifications() {
                 {
                     preserveScroll: true,
                     onSuccess: () => setSubscribed(true),
+                    onError: () =>
+                        setError('Nem sikerült menteni a feliratkozást.'),
+                    onFinish: () => setBusy(false),
                 },
             );
         } catch (e) {
@@ -81,7 +90,9 @@ export default function Notifications() {
                 e instanceof Error ? e.message : 'A bekapcsolás nem sikerült.',
             );
         } finally {
-            setBusy(false);
+            if (!visitStarted) {
+                setBusy(false);
+            }
         }
     }
 
