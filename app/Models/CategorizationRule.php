@@ -82,9 +82,9 @@ class CategorizationRule extends Model
         }
 
         $subjects = match ($this->field) {
-            RuleField::Counterparty => [$this->counterparty($transaction)],
+            RuleField::Counterparty => $this->counterparties($transaction),
             RuleField::Description => [TextFold::fold($transaction->description)],
-            RuleField::Any => [$this->counterparty($transaction), TextFold::fold($transaction->description)],
+            RuleField::Any => [...$this->counterparties($transaction), TextFold::fold($transaction->description)],
         };
 
         foreach ($subjects as $subject) {
@@ -96,12 +96,20 @@ class CategorizationRule extends Model
         return false;
     }
 
-    /** The folded partner name, or the partner key when the name is empty. */
-    private function counterparty(Transaction $transaction): string
+    /**
+     * The folded partner name and the partner key: a rule made from the key (the prefill) must match its own item.
+     *
+     * @return list<string>
+     */
+    private function counterparties(Transaction $transaction): array
     {
-        $name = TextFold::fold($transaction->counterparty_name);
+        $subjects = [TextFold::fold($transaction->counterparty_name)];
 
-        return $name !== '' ? $name : TextFold::fold($transaction->counterparty_key);
+        if ($transaction->counterparty_key !== null) {
+            $subjects[] = TextFold::fold($transaction->counterparty_key);
+        }
+
+        return array_values(array_filter($subjects, fn (string $subject): bool => $subject !== ''));
     }
 
     /** @return array<string, string> */

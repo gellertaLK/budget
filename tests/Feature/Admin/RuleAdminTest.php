@@ -2,6 +2,7 @@
 
 namespace Tests\Feature\Admin;
 
+use App\Categorization\CounterpartyKey;
 use App\Enums\CategorizedBy;
 use App\Enums\CategoryType;
 use App\Enums\DefaultBeneficiary;
@@ -231,6 +232,47 @@ class RuleAdminTest extends TestCase
         }
         $this->actingAs($admin)->get(route('admin.rules.create'))
             ->assertInertia(fn (Assert $page) => $page->where('prefill', null));
+    }
+
+    public function test_a_rule_made_from_the_prefill_categorizes_its_siblings(): void
+    {
+        $admin = $this->admin();
+        $category = $this->expense('Élelmiszer');
+        $account = Account::factory()->create(['user_id' => $admin->id]);
+        $item = function (?int $categoryId, ?CategorizedBy $by) use ($account): Transaction {
+            $transaction = Transaction::factory()->forAccount($account)->create([
+                'counterparty_name' => 'AUCHAN 0012 BUDAPEST ORS VEZER',
+                'counterparty_key' => CounterpartyKey::from('AUCHAN 0012 BUDAPEST ORS VEZER', null),
+                'amount_minor' => -450000,
+                'amount_huf_minor' => -450000,
+            ]);
+            TransactionPart::factory()->create([
+                'transaction_id' => $transaction->id, 'amount_huf_minor' => -450000, 'category_id' => $categoryId, 'categorized_by' => $by,
+            ]);
+
+            return $transaction;
+        };
+        $source = $item($category->id, CategorizedBy::Manual);
+        $sibling = $item(null, null);
+
+        $prefill = null;
+        $this->actingAs($admin)->get(route('admin.rules.create', ['from' => $source->public_id]))
+            ->assertInertia(function (Assert $page) use (&$prefill) {
+                $prefill = $page->toArray()['props']['prefill'];
+            });
+
+        $this->actingAs($admin)->post(route('admin.rules.store'), $this->payload($category, [
+            'field' => $prefill['field'],
+            'operator' => $prefill['operator'],
+            'pattern' => $prefill['pattern'],
+            'beneficiary' => $prefill['beneficiary'],
+            'beneficiary_user_id' => $prefill['beneficiary_user_id'],
+        ]))->assertInertiaFlash('toast', ['type' => 'success', 'message' => 'Szabály mentve, 1 tétel besorolva.']);
+
+        $part = $sibling->parts()->sole();
+        $this->assertSame($category->id, $part->category_id);
+        // Learning from the manual source would categorize it anyway; the rule itself must have matched.
+        $this->assertSame(CategorizedBy::Rule, $part->categorized_by);
     }
 
     public function test_move_and_destroy_rerun_the_categorizer(): void

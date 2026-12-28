@@ -199,7 +199,9 @@ class CategorizerTest extends TestCase
         $this->assertTrue($matches(RuleField::Any, RuleOperator::Contains, 'csomag', $transaction));
 
         $this->assertTrue($matches(RuleField::Counterparty, RuleOperator::Equals, 'kis bolt kft', $transaction));
-        $this->assertFalse($matches(RuleField::Counterparty, RuleOperator::Equals, 'kis bolt', $transaction));
+        // The key counts as well as the name.
+        $this->assertTrue($matches(RuleField::Counterparty, RuleOperator::Equals, 'kis bolt', $transaction));
+        $this->assertFalse($matches(RuleField::Counterparty, RuleOperator::Equals, 'kis', $transaction));
         $this->assertTrue($matches(RuleField::Description, RuleOperator::Equals, 'kártyás vásárlás ajándék csomag', $transaction));
         $this->assertFalse($matches(RuleField::Description, RuleOperator::Equals, 'ajándék csomag', $transaction));
 
@@ -370,6 +372,21 @@ class CategorizerTest extends TestCase
         $this->assertFalse($part->is_hidden);
         $this->assertSame(CategorizedBy::Manual, $part->categorized_by);
         $this->assertSame($gift->id, $part->category_id);
+    }
+
+    public function test_counterparty_rule_matches_the_key_as_well_as_the_name(): void
+    {
+        $video = $this->expense('Streaming');
+        $food = $this->expense('Élelmiszer');
+        $this->rule($video, 'NETFLIX COM');
+        $this->rule($food, 'AUCHAN ORS VEZER', ['operator' => RuleOperator::Equals]);
+        $netflix = $this->item($this->adminAccount, 'NETFLIX.COM');
+        $auchan = $this->item($this->adminAccount, 'AUCHAN 0012 BUDAPEST ORS VEZER');
+
+        $this->assertSame(2, $this->categorize());
+
+        $this->assertSame($video->id, $this->part($netflix)->category_id);
+        $this->assertSame($food->id, $this->part($auchan)->category_id);
     }
 
     public function test_rerun_never_touches_manual_or_transfer_parts(): void
