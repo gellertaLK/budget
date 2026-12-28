@@ -1,5 +1,6 @@
 <?php
 
+use App\Http\Controllers\Settings\NotificationController;
 use App\Http\Controllers\Settings\SecurityController;
 use Illuminate\Support\Facades\Route;
 
@@ -11,6 +12,11 @@ Route::middleware(['auth'])->group(function () {
     Route::put('settings/password', [SecurityController::class, 'update'])
         ->middleware('throttle:6,1')
         ->name('user-password.update');
+
+    Route::get('settings/notifications', [NotificationController::class, 'edit'])->name('notifications.edit');
+    Route::post('settings/notifications/subscription', [NotificationController::class, 'subscribe'])->name('push-subscriptions.store');
+    Route::delete('settings/notifications/subscription', [NotificationController::class, 'unsubscribe'])->name('push-subscriptions.destroy');
+    Route::post('settings/notifications/test', [NotificationController::class, 'test'])->name('push-test');
 
     Route::inertia('settings/appearance', 'settings/appearance')->name('appearance.edit');
 });

@@ -1,0 +1,58 @@
+/*
+ * Service worker for Web Push only.
+ *
+ * There is deliberately NO `fetch` listener. When the Cloudflare Access session
+ * expires, a request gets a cross-origin redirect to the Access login page; a
+ * fetch handler would swallow that redirect and break the login flow. Without
+ * a fetch handler the browser handles every request itself.
+ *
+ * Payload shape: { title, body, data: { url } }
+ */
+self.addEventListener('install', () => {
+    self.skipWaiting();
+});
+
+self.addEventListener('activate', (event) => {
+    event.waitUntil(self.clients.claim());
+});
+
+self.addEventListener('push', (event) => {
+    let payload = {};
+
+    try {
+        payload = event.data ? event.data.json() : {};
+    } catch {
+        payload = { body: event.data ? event.data.text() : '' };
+    }
+
+    const title = payload.title || 'Budget';
+    const url = (payload.data && payload.data.url) || '/';
+
+    event.waitUntil(
+        self.registration.showNotification(title, {
+            body: payload.body || '',
+            icon: '/icon-192.png',
+            data: { url },
+        }),
+    );
+});
+
+self.addEventListener('notificationclick', (event) => {
+    event.notification.close();
+
+    const url = (event.notification.data && event.notification.data.url) || '/';
+
+    event.waitUntil(
+        self.clients
+            .matchAll({ type: 'window', includeUncontrolled: true })
+            .then((clients) => {
+                const open = clients[0];
+
+                if (open) {
+                    return open.focus();
+                }
+
+                return self.clients.openWindow(url);
+            }),
+    );
+});
