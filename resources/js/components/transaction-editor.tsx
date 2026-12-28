@@ -1,4 +1,4 @@
-import { Link, router } from '@inertiajs/react';
+import { router } from '@inertiajs/react';
 import { Plus, Trash2 } from 'lucide-react';
 import { useState } from 'react';
 import InputError from '@/components/input-error';
@@ -245,7 +245,7 @@ function EditorForm({
         setNextKey(nextKey + 1);
     };
 
-    const save = () => {
+    const save = (thenRule = false) => {
         if (firstAmount === null) {
             setErrors({ parts: 'Az összegek nem érvényesek.' });
 
@@ -279,7 +279,18 @@ function EditorForm({
                     setErrors({});
                 },
                 onError: (bag) => setErrors(bag as Record<string, string>),
-                onSuccess: onClose,
+                onSuccess: () => {
+                    if (thenRule) {
+                        // Saved first: the rule form prefills from the stored item.
+                        router.visit(
+                            createRule({ query: { from: row.public_id } }).url,
+                        );
+
+                        return;
+                    }
+
+                    onClose();
+                },
                 onFinish: () => setProcessing(false),
             },
         );
@@ -563,19 +574,13 @@ function EditorForm({
                     </Button>
                     {isAdmin && (
                         <Button
-                            asChild
+                            type="button"
                             variant="outline"
                             className="h-11 flex-1"
+                            disabled={processing}
+                            onClick={() => save(true)}
                         >
-                            <Link
-                                href={
-                                    createRule({
-                                        query: { from: row.public_id },
-                                    }).url
-                                }
-                            >
-                                Mindig így
-                            </Link>
+                            Mindig így
                         </Button>
                     )}
                     <Button
