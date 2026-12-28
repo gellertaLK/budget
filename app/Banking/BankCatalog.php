@@ -23,7 +23,8 @@ final class BankCatalog
      */
     public function all(): array
     {
-        return Cache::remember(self::CACHE_KEY, now()->addDay(), function (): array {
+        // Plain scalar arrays: the cache store does not allow unserializing objects.
+        $rows = Cache::remember(self::CACHE_KEY, now()->addDay(), function (): array {
             $revolut = array_filter(
                 $this->client->aspsps('LT'),
                 fn (AspspData $aspsp) => $aspsp->name === 'Revolut',
@@ -32,8 +33,18 @@ final class BankCatalog
             $banks = [...$this->client->aspsps('HU'), ...$revolut];
             usort($banks, fn (AspspData $a, AspspData $b) => strcasecmp($a->name, $b->name));
 
-            return $banks;
+            return array_map(fn (AspspData $a) => [
+                'name' => $a->name,
+                'country' => $a->country,
+                'max_validity' => $a->maximumConsentValiditySeconds,
+                'beta' => $a->beta,
+            ], $banks);
         });
+
+        return array_map(
+            fn (array $row) => new AspspData($row['name'], $row['country'], $row['max_validity'], $row['beta']),
+            $rows,
+        );
     }
 
     /**

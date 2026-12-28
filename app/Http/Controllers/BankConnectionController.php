@@ -77,12 +77,18 @@ class BankConnectionController extends Controller
         $aspsp = $request->aspsp();
         $state = Str::random(40);
 
-        $url = $client->startAuthorization(
-            $aspsp,
-            CarbonImmutable::now()->addSeconds($aspsp->maximumConsentValiditySeconds - 60),
-            $state,
-            route('banks.callback'),
-        );
+        try {
+            $url = $client->startAuthorization(
+                $aspsp,
+                CarbonImmutable::now()->addSeconds($aspsp->maximumConsentValiditySeconds - 60),
+                $state,
+                route('banks.callback'),
+            );
+        } catch (EnableBankingException $e) {
+            Log::warning('Bank authorization start failed', ['http_status' => $e->httpStatus, 'error_code' => $e->errorCode]);
+
+            return $this->failed('A bankkapcsolat indítása nem sikerült. Próbáld újra később.');
+        }
 
         $request->session()->put('bank_link', [$state, $aspsp->name, $aspsp->country]);
 
@@ -145,7 +151,16 @@ class BankConnectionController extends Controller
 
     private function upsertAccount(User $user, BankConnection $connection, BankAccountData $data): void
     {
-        $account = Account::query()->where('identification_hash', $data->identificationHash)->first();
+        $existing = Account::query()->where('identification_hash', $data->identificationHash)->first();
+
+        if ($existing && $existing->user_id !== $user->id) {
+            // Someone else's account: leave it untouched.
+            Log::warning('Bank account belongs to another user, skipped', ['account_id' => $existing->id]);
+
+            return;
+        }
+
+        $account = $existing;
 
         if ($account) {
             // Owner, name, flags and dates stay as the owner set them.

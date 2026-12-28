@@ -96,8 +96,9 @@ class EnableBankingClientTest extends TestCase
             'session_id' => 'sess-1',
             'access' => ['valid_until' => '2027-06-01T10:00:00.000000+00:00'],
             'accounts' => [
-                ['uid' => 'uid-1', 'identification_hash' => 'hash-1', 'account_id' => ['iban' => 'HU00 1111'], 'name' => 'Teszt Szamla', 'currency' => 'HUF'],
-                ['uid' => 'uid-2', 'identification_hash' => 'hash-2', 'currency' => 'EUR'],
+                ['uid' => 'uid-1', 'identification_hash' => 'hash-1', 'account_id' => ['iban' => 'HU00 1111'], 'name' => 'Teszt Elek', 'details' => 'Folyószámla', 'product' => 'Lakossági számla', 'currency' => 'HUF'],
+                ['uid' => 'uid-2', 'identification_hash' => 'hash-2', 'name' => 'Teszt Elek', 'currency' => 'EUR'],
+                ['uid' => 'uid-3', 'identification_hash' => 'hash-3', 'product' => 'Lakossági számla', 'currency' => 'EUR'],
             ],
         ])]);
 
@@ -105,9 +106,10 @@ class EnableBankingClientTest extends TestCase
 
         $this->assertSame('sess-1', $session->sessionId);
         $this->assertTrue($session->validUntil->equalTo(CarbonImmutable::parse('2027-06-01 10:00:00 UTC')));
-        $this->assertCount(2, $session->accounts);
-        $this->assertSame(['uid-1', 'hash-1', 'HU00 1111', 'Teszt Szamla', 'HUF'], [$session->accounts[0]->uid, $session->accounts[0]->identificationHash, $session->accounts[0]->iban, $session->accounts[0]->name, $session->accounts[0]->currency]);
-        $this->assertSame([null, null], [$session->accounts[1]->iban, $session->accounts[1]->name]);
+        $this->assertCount(3, $session->accounts);
+        $this->assertSame(['uid-1', 'hash-1', 'HU00 1111', 'Folyószámla', 'HUF'], [$session->accounts[0]->uid, $session->accounts[0]->identificationHash, $session->accounts[0]->iban, $session->accounts[0]->name, $session->accounts[0]->currency]);
+        $this->assertSame([null, null], [$session->accounts[1]->iban, $session->accounts[1]->name]); // the holder's name is never used
+        $this->assertSame('Lakossági számla', $session->accounts[2]->name);
         Http::assertSent(fn ($r) => $r->method() === 'POST' && $r['code'] === 'code-1');
     }
 

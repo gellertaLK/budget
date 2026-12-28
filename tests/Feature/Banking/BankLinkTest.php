@@ -151,8 +151,8 @@ class BankLinkTest extends TestCase
     public function test_callback_creates_connection_and_accounts_for_current_user(): void
     {
         $this->fakeApi($this->sessionResponse([
-            ['uid' => 'u1', 'identification_hash' => 'H1', 'account_id' => ['iban' => 'HU00 1111'], 'name' => 'Folyoszamla', 'currency' => 'HUF'],
-            ['uid' => 'u2', 'identification_hash' => 'H2', 'currency' => 'EUR'],
+            ['uid' => 'u1', 'identification_hash' => 'H1', 'account_id' => ['iban' => 'HU00 1111'], 'name' => 'Teszt Elek', 'details' => 'Folyoszamla', 'currency' => 'HUF'],
+            ['uid' => 'u2', 'identification_hash' => 'H2', 'name' => 'Teszt Elek', 'currency' => 'EUR'],
         ]));
         $user = User::factory()->create();
 
@@ -229,6 +229,59 @@ class BankLinkTest extends TestCase
         $this->assertNull(session('bank_link'));
         $this->assertStringContainsString('ALREADY_AUTHORIZED', implode(' ', $logged));
         $this->assertStringNotContainsString('Teszt Titok', implode(' ', $logged));
+    }
+
+    public function test_bank_list_survives_a_serializing_cache_store(): void
+    {
+        config(['cache.default' => 'database']);
+        $this->fakeApi();
+        $user = User::factory()->create();
+
+        $this->actingAs($user)->get(route('banks.index'))->assertOk();
+        $this->actingAs($user)->get(route('banks.index'))
+            ->assertOk()
+            ->assertInertia(fn (Assert $page) => $page->has('banks', 3)->where('banksUnavailable', false));
+        $this->actingAs($user)->post(route('banks.store'), ['aspsp_name' => 'Teszt Bank', 'aspsp_country' => 'HU'])
+            ->assertRedirect('https://bank.example/auth');
+    }
+
+    public function test_store_survives_authorization_failure(): void
+    {
+        $this->fakeApi(['api.enablebanking.com/auth' => Http::response(['error' => 'BOOM', 'message' => 'Teszt Titok'], 422)]);
+        $logged = [];
+        Log::listen(function ($e) use (&$logged) {
+            $logged[] = $e->message.json_encode($e->context);
+        });
+
+        $this->actingAs(User::factory()->create())->post(route('banks.store'), ['aspsp_name' => 'Teszt Bank', 'aspsp_country' => 'HU'])
+            ->assertRedirect(route('banks.index'))
+            ->assertInertiaFlash('toast', ['type' => 'error', 'message' => 'A bankkapcsolat indítása nem sikerült. Próbáld újra később.']);
+
+        $this->assertNull(session('bank_link'));
+        $this->assertStringContainsString('BOOM', implode(' ', $logged));
+        $this->assertStringNotContainsString('Teszt Titok', implode(' ', $logged));
+    }
+
+    public function test_callback_leaves_another_users_account_untouched(): void
+    {
+        $admin = User::factory()->admin()->create();
+        $member = User::factory()->create();
+        $adminConnection = BankConnection::factory()->for($admin)->create();
+        $account = Account::factory()->hidden()->create([
+            'user_id' => $admin->id, 'bank_connection_id' => $adminConnection->id, 'identification_hash' => 'H1', 'provider_uid' => 'orig',
+        ]);
+        $this->fakeApi($this->sessionResponse([
+            ['uid' => 'new', 'identification_hash' => 'H1', 'currency' => 'HUF'],
+        ]));
+
+        $this->actingAs($member)->withSession($this->callbackSession())
+            ->get(route('banks.callback', ['code' => 'c1', 'state' => 'state-1']))
+            ->assertRedirect(route('banks.index'));
+
+        $account->refresh();
+        $this->assertSame([$admin->id, $adminConnection->id, 'orig', true], [$account->user_id, $account->bank_connection_id, $account->provider_uid, $account->is_hidden]);
+        $this->assertSame(1, Account::count());
+        $this->assertSame(0, Account::where('user_id', $member->id)->count());
     }
 
     public function test_relink_reuses_accounts_and_resets_connection(): void

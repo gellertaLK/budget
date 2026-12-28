@@ -193,7 +193,8 @@ final class EnableBankingClient
             uid: (string) $raw['uid'],
             identificationHash: (string) $raw['identification_hash'],
             iban: $raw['account_id']['iban'] ?? null,
-            name: $raw['name'] ?? null,
+            // `name` is the account holder's name; the account's own label is `details`, then `product`.
+            name: $raw['details'] ?? $raw['product'] ?? null,
             currency: (string) ($raw['currency'] ?? ''),
         );
     }

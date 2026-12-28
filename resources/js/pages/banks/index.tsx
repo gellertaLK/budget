@@ -4,6 +4,7 @@ import Heading from '@/components/heading';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Checkbox } from '@/components/ui/checkbox';
+import InputError from '@/components/input-error';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { formatDate } from '@/lib/format-date';
@@ -62,26 +63,41 @@ function StatusBadge({ status }: { status: Status }) {
     );
 }
 
-function link(name: string, country: string) {
-    router.post(store().url, { aspsp_name: name, aspsp_country: country });
+function link(
+    name: string,
+    country: string,
+    onError?: (errors: Record<string, string>) => void,
+) {
+    router.post(
+        store().url,
+        { aspsp_name: name, aspsp_country: country },
+        { onError },
+    );
 }
 
 function AccountItem({ account }: { account: AccountRow }) {
     const [name, setName] = useState(account.name);
+    const [errors, setErrors] = useState<Record<string, string>>({});
     const isAdminView = account.is_hidden !== undefined;
 
+    // Toggles send the persisted name; only the name field itself saves a rename.
     function save(
         changes: Partial<{ is_tracked: boolean; is_hidden: boolean }> = {},
+        withName = false,
     ) {
         router.patch(
             update(account.id).url,
             {
-                name,
+                name: withName ? name : account.name,
                 is_tracked: account.is_tracked,
                 ...(isAdminView ? { is_hidden: account.is_hidden } : {}),
                 ...changes,
             },
-            { preserveScroll: true },
+            {
+                preserveScroll: true,
+                onSuccess: () => setErrors({}),
+                onError: setErrors,
+            },
         );
     }
 
@@ -98,7 +114,7 @@ function AccountItem({ account }: { account: AccountRow }) {
                         onBlur={() =>
                             name.trim() !== '' &&
                             name !== account.name &&
-                            save()
+                            save({}, true)
                         }
                     />
                 </div>
@@ -106,11 +122,12 @@ function AccountItem({ account }: { account: AccountRow }) {
                     variant="outline"
                     size="sm"
                     disabled={name.trim() === '' || name === account.name}
-                    onClick={() => save()}
+                    onClick={() => save({}, true)}
                 >
                     Mentés
                 </Button>
             </div>
+            <InputError message={errors.name} />
             <p className="text-xs text-muted-foreground">
                 {account.iban_last4 ? `…${account.iban_last4} · ` : ''}
                 {account.currency}
@@ -150,12 +167,13 @@ export default function BanksIndex({
     banksUnavailable,
 }: Props) {
     const [selected, setSelected] = useState('');
+    const [errors, setErrors] = useState<Record<string, string>>({});
 
     function submit() {
         const bank = banks.find((b) => `${b.country}|${b.name}` === selected);
 
         if (bank) {
-            link(bank.name, bank.country);
+            link(bank.name, bank.country, setErrors);
         }
     }
 
@@ -200,6 +218,7 @@ export default function BanksIndex({
                             </Button>
                         </div>
                     )}
+                    <InputError message={errors.aspsp_name} />
                 </section>
 
                 <section className="space-y-4">
@@ -233,6 +252,7 @@ export default function BanksIndex({
                                             link(
                                                 connection.aspsp_name,
                                                 connection.aspsp_country,
+                                                setErrors,
                                             )
                                         }
                                     >
