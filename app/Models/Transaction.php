@@ -3,6 +3,7 @@
 namespace App\Models;
 
 use App\Enums\TransactionSource;
+use App\Models\Concerns\HasPublicId;
 use Carbon\CarbonImmutable;
 use Database\Factories\TransactionFactory;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
@@ -12,7 +13,6 @@ use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Support\Carbon;
-use Illuminate\Support\Str;
 
 /**
  * @property int $id
@@ -49,6 +49,8 @@ class Transaction extends Model
     /** @use HasFactory<TransactionFactory> */
     use HasFactory;
 
+    use HasPublicId;
+
     /** How long an admin's new item stays hidden from the member, so the admin can hide it first. */
     public const int MEMBER_DELAY_HOURS = 24;
 
@@ -58,21 +60,6 @@ class Transaction extends Model
     public static function memberVisibleAt(Account $account, CarbonImmutable $importedAt): CarbonImmutable
     {
         return $account->user->is_admin ? $importedAt->addHours(self::MEMBER_DELAY_HOURS) : $importedAt;
-    }
-
-    protected static function booted(): void
-    {
-        // The database default covers raw inserts; this one gives a model made through Eloquent its id in memory.
-        static::creating(function (self $transaction): void {
-            if (empty($transaction->public_id)) {
-                $transaction->public_id = (string) Str::uuid();
-            }
-        });
-    }
-
-    public function getRouteKeyName(): string
-    {
-        return 'public_id';
     }
 
     /** @return BelongsTo<Account, $this> */

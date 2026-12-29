@@ -14,7 +14,7 @@ import { beneficiaryName, type UserOption } from '@/lib/parts';
 import { cn } from '@/lib/utils';
 import { hide, index } from '@/routes/transactions';
 
-type AccountOption = { id: number; name: string; owner_name: string };
+type AccountOption = { public_id: string; name: string; owner_name: string };
 
 type Row = EditorRow & {
     amount_minor: number;
@@ -36,7 +36,7 @@ type Filters = { category: string; beneficiary: string; hidden: boolean };
 type Props = {
     month: string;
     months: string[];
-    accountId: number | null;
+    account: string | null;
     filters: Filters;
     accounts: AccountOption[];
     categories: CategoryOption[];
@@ -169,7 +169,7 @@ function TransactionItem({
 export default function Transactions({
     month,
     months,
-    accountId,
+    account,
     filters,
     accounts,
     categories,
@@ -198,7 +198,7 @@ export default function Transactions({
     ) => {
         const values = {
             month,
-            account: accountId ? String(accountId) : '',
+            account: account ?? '',
             category: filters.category,
             beneficiary: filters.beneficiary,
             hidden: filters.hidden,
@@ -248,7 +248,7 @@ export default function Transactions({
                         <select
                             aria-label="Számla"
                             className={selectClass}
-                            value={accountId ? String(accountId) : ''}
+                            value={account ?? ''}
                             onChange={(e) =>
                                 go({
                                     account: e.target.value,
@@ -256,9 +256,12 @@ export default function Transactions({
                             }
                         >
                             <option value="">Minden számla</option>
-                            {accounts.map((account) => (
-                                <option key={account.id} value={account.id}>
-                                    {account.name} ({account.owner_name})
+                            {accounts.map((option) => (
+                                <option
+                                    key={option.public_id}
+                                    value={option.public_id}
+                                >
+                                    {option.name} ({option.owner_name})
                                 </option>
                             ))}
                         </select>

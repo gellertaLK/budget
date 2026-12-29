@@ -14,7 +14,7 @@ import { store } from '@/routes/banks';
 type Status = 'active' | 'expired' | 'revoked';
 
 type AccountRow = {
-    id: number;
+    public_id: string;
     name: string;
     iban_last4: string | null;
     currency: string;
@@ -23,7 +23,7 @@ type AccountRow = {
 };
 
 type Connection = {
-    id: number;
+    public_id: string;
     aspsp_name: string;
     aspsp_country: string;
     status: Status;
@@ -86,7 +86,7 @@ function AccountItem({ account }: { account: AccountRow }) {
         withName = false,
     ) {
         router.patch(
-            update(account.id).url,
+            update(account.public_id).url,
             {
                 name: withName ? name : account.name,
                 is_tracked: account.is_tracked,
@@ -105,9 +105,9 @@ function AccountItem({ account }: { account: AccountRow }) {
         <li className="space-y-3 rounded-lg border p-3">
             <div className="flex flex-wrap items-end gap-2">
                 <div className="min-w-48 flex-1 space-y-1">
-                    <Label htmlFor={`account-${account.id}`}>Név</Label>
+                    <Label htmlFor={`account-${account.public_id}`}>Név</Label>
                     <Input
-                        id={`account-${account.id}`}
+                        id={`account-${account.public_id}`}
                         value={name}
                         maxLength={60}
                         onChange={(event) => setName(event.target.value)}
@@ -135,24 +135,28 @@ function AccountItem({ account }: { account: AccountRow }) {
             <div className="flex flex-wrap gap-6">
                 <div className="flex items-center gap-2">
                     <Checkbox
-                        id={`tracked-${account.id}`}
+                        id={`tracked-${account.public_id}`}
                         checked={account.is_tracked}
                         onCheckedChange={(checked) =>
                             save({ is_tracked: checked === true })
                         }
                     />
-                    <Label htmlFor={`tracked-${account.id}`}>Követés</Label>
+                    <Label htmlFor={`tracked-${account.public_id}`}>
+                        Követés
+                    </Label>
                 </div>
                 {isAdminView && (
                     <div className="flex items-center gap-2">
                         <Checkbox
-                            id={`hidden-${account.id}`}
+                            id={`hidden-${account.public_id}`}
                             checked={account.is_hidden}
                             onCheckedChange={(checked) =>
                                 save({ is_hidden: checked === true })
                             }
                         />
-                        <Label htmlFor={`hidden-${account.id}`}>Elrejtés</Label>
+                        <Label htmlFor={`hidden-${account.public_id}`}>
+                            Elrejtés
+                        </Label>
                     </div>
                 )}
             </div>
@@ -228,7 +232,7 @@ export default function BanksIndex({
                         </p>
                     )}
                     {connections.map((connection) => (
-                        <div key={connection.id} className="space-y-3">
+                        <div key={connection.public_id} className="space-y-3">
                             <div className="flex flex-wrap items-center justify-between gap-2">
                                 <div className="space-y-1">
                                     <div className="flex items-center gap-2">
@@ -263,7 +267,7 @@ export default function BanksIndex({
                             <ul className="space-y-2">
                                 {connection.accounts.map((account) => (
                                     <AccountItem
-                                        key={account.id}
+                                        key={account.public_id}
                                         account={account}
                                     />
                                 ))}

@@ -12,6 +12,7 @@ use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\Client\Request;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Log;
+use Illuminate\Support\Str;
 use Inertia\Testing\AssertableInertia as Assert;
 use Tests\Concerns\FakesEnableBanking;
 use Tests\TestCase;
@@ -402,6 +403,24 @@ class BankLinkTest extends TestCase
 
         $account->refresh();
         $this->assertSame(['Uj nev', false], [$account->name, $account->is_tracked]);
+    }
+
+    public function test_account_update_uses_the_public_id(): void
+    {
+        $admin = User::factory()->admin()->create();
+        $member = User::factory()->create();
+        $account = Account::factory()->create(['user_id' => $admin->id, 'name' => 'Regi']);
+
+        $this->assertTrue(Str::isUuid($account->public_id));
+        $this->assertStringContainsString($account->public_id, route('accounts.update', $account));
+
+        $this->actingAs($admin)->patch("/accounts/{$account->id}", ['name' => 'Szam', 'is_tracked' => true])->assertNotFound();
+        $this->actingAs($admin)->patch("/accounts/{$account->public_id}", ['name' => 'Uj', 'is_tracked' => true])->assertRedirect();
+        $this->assertSame('Uj', $account->refresh()->name);
+
+        $account->update(['is_hidden' => true]);
+        $this->actingAs($member)->patch("/accounts/{$account->public_id}", ['name' => 'Hack', 'is_tracked' => true])->assertNotFound();
+        $this->assertSame('Uj', $account->refresh()->name);
     }
 
     public function test_account_update_validates_name(): void

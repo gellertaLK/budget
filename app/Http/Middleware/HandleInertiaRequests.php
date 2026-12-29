@@ -55,9 +55,9 @@ class HandleInertiaRequests extends Middleware
     }
 
     /**
-     * One entry per connection that needs attention. Only ids, names and dates: nothing bank-internal.
+     * One entry per connection that needs attention. Only public ids, names and dates: nothing bank-internal.
      *
-     * @return list<array{connectionId: int, aspspName: string, ownerName: string, kind: string, validUntil: string|null, daysLeft: int|null}>
+     * @return list<array{connectionPublicId: string, aspspName: string, ownerName: string, kind: string, validUntil: string|null, daysLeft: int|null}>
      */
     private function bankAlerts(Request $request): array
     {
@@ -91,7 +91,7 @@ class HandleInertiaRequests extends Middleware
             }
 
             $alerts[] = [
-                'connectionId' => $connection->id,
+                'connectionPublicId' => $connection->public_id,
                 'aspspName' => $connection->aspsp_name,
                 'ownerName' => $connection->user->name,
                 'kind' => $kind,

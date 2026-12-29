@@ -206,13 +206,13 @@ class BankNotificationsTest extends TestCase
         $this->connection($this->member, ['status' => ConnectionStatus::Revoked, 'valid_until' => now()->addDay()]);
 
         $alerts = collect($this->actingAs($this->member)->get('/banks')->viewData('page')['props']['bankAlerts'])
-            ->keyBy('connectionId');
+            ->keyBy('connectionPublicId');
 
         $this->assertCount(3, $alerts);
-        $this->assertSame('expiring', $alerts[$expiring->id]['kind']);
-        $this->assertSame(4, $alerts[$expiring->id]['daysLeft']);
-        $this->assertSame('failing', $alerts[$failing->id]['kind']);
-        $this->assertSame('expired', $alerts[$expired->id]['kind']);
+        $this->assertSame('expiring', $alerts[$expiring->public_id]['kind']);
+        $this->assertSame(4, $alerts[$expiring->public_id]['daysLeft']);
+        $this->assertSame('failing', $alerts[$failing->public_id]['kind']);
+        $this->assertSame('expired', $alerts[$expired->public_id]['kind']);
     }
 
     public function test_member_alert_prop_never_contains_admin_connections_and_no_internal_fields(): void
@@ -225,10 +225,10 @@ class BankNotificationsTest extends TestCase
 
         $this->assertCount(1, $alerts);
         $this->assertSame(
-            ['aspspName', 'connectionId', 'daysLeft', 'kind', 'ownerName', 'validUntil'],
+            ['aspspName', 'connectionPublicId', 'daysLeft', 'kind', 'ownerName', 'validUntil'],
             collect(array_keys($alerts[0]))->sort()->values()->all(),
         );
-        $this->assertSame($mine->id, $alerts[0]['connectionId']);
+        $this->assertSame($mine->public_id, $alerts[0]['connectionPublicId']);
         $this->assertStringNotContainsString('SECRET_CODE', json_encode($alerts));
     }
 

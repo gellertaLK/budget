@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Models\Concerns\HasPublicId;
 use Database\Factories\AccountFactory;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Builder;
@@ -13,6 +14,7 @@ use Illuminate\Support\Carbon;
 
 /**
  * @property int $id
+ * @property string $public_id Random uuid used in URLs and props instead of the sequential id
  * @property int $user_id
  * @property int|null $bank_connection_id
  * @property string|null $identification_hash
@@ -35,6 +37,8 @@ class Account extends Model
 {
     /** @use HasFactory<AccountFactory> */
     use HasFactory;
+
+    use HasPublicId;
 
     /** @return BelongsTo<User, $this> */
     public function user(): BelongsTo

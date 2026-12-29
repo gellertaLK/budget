@@ -5,6 +5,7 @@ namespace Tests\Feature\Transactions;
 use App\Enums\CategorizedBy;
 use App\Enums\CategoryType;
 use App\Models\Account;
+use App\Models\BankConnection;
 use App\Models\Category;
 use App\Models\Transaction;
 use App\Models\TransactionPart;
@@ -147,7 +148,7 @@ class TransactionListTest extends TestCase
         // Visible: -1000 (cib), -400 uncategorized, -300; the +250 uncategorized credit is ignored.
         $this->assertSame(1700, $props['totals']['spending_huf_minor']);
 
-        $byAccount = $this->props($this->member, ['month' => '2027-01', 'account' => $cib->id]);
+        $byAccount = $this->props($this->member, ['month' => '2027-01', 'account' => $cib->public_id]);
         $this->assertSame(1000, $byAccount['totals']['spending_huf_minor']);
 
         $admin = $this->props($this->admin, ['month' => '2027-01']);
@@ -341,7 +342,7 @@ class TransactionListTest extends TestCase
 
         $this->assertEqualsCanonicalizing([$inJanA->public_id, $inJanB->public_id], $ids(['month' => '2027-01']));
         $this->assertSame([$inFeb->public_id], $ids(['month' => '2027-02']));
-        $this->assertSame([$inJanB->public_id], $ids(['month' => '2027-01', 'account' => $b->id]));
+        $this->assertSame([$inJanB->public_id], $ids(['month' => '2027-01', 'account' => $b->public_id]));
 
         $this->travelTo('2027-02-15 12:00:00');
         $props = $this->props($this->admin, ['month' => 'nonsense']);
@@ -511,14 +512,67 @@ class TransactionListTest extends TestCase
         $this->actingAs($this->admin)->get(route('transactions.index', ['month' => '2027-01', 'category' => 999999]))->assertOk();
     }
 
-    public function test_account_filter_on_invisible_account_is_404(): void
+    public function test_account_filter_takes_a_public_id(): void
     {
+        $this->travelTo('2027-01-11 06:00:01');
+        $visible = Account::factory()->for($this->admin)->create();
         $hidden = Account::factory()->for($this->admin)->hidden()->create();
+        $mine = $this->tx($visible, '2027-01-05', [[-100, false, null]]);
 
-        $this->actingAs($this->member)->get(route('transactions.index', ['account' => $hidden->id]))->assertNotFound();
-        $this->actingAs($this->member)->get(route('transactions.index', ['account' => 999999]))->assertNotFound();
-        $this->actingAs($this->member)->get(route('transactions.index', ['account' => 'abc']))->assertNotFound();
-        $this->actingAs($this->admin)->get(route('transactions.index', ['account' => $hidden->id]))->assertOk();
+        $ids = fn (User $user, string $account) => collect($this->props($user, ['month' => '2027-01', 'account' => $account])['transactions']['data'])->pluck('public_id')->all();
+
+        $this->assertSame([$mine->public_id], $ids($this->member, $visible->public_id));
+        $this->assertSame($visible->public_id, $this->props($this->member, ['account' => $visible->public_id])['account']);
+        $this->assertNull($this->props($this->member)['account']);
+
+        foreach ([(string) $visible->id, 'abc', (string) Str::uuid()] as $bad) {
+            $this->actingAs($this->member)->get(route('transactions.index', ['account' => $bad]))->assertNotFound();
+            $this->actingAs($this->admin)->get(route('transactions.index', ['account' => $bad]))->assertNotFound();
+        }
+
+        $this->actingAs($this->member)->get(route('transactions.index', ['account' => $hidden->public_id]))->assertNotFound();
+        $this->actingAs($this->admin)->get(route('transactions.index', ['account' => $hidden->public_id]))->assertOk();
+    }
+
+    public function test_member_props_carry_no_sequential_account_or_connection_ids(): void
+    {
+        $connection = BankConnection::factory()->for($this->member)->create(['valid_until' => now()->addDays(2)]);
+        Account::factory()->for($this->member)->create(['bank_connection_id' => $connection->id]);
+        Account::factory()->for($this->admin)->create();
+        Account::factory()->for($this->admin)->hidden()->create();
+
+        $walk = function (array $nodes, string $where) use (&$walk): void {
+            foreach ($nodes as $node) {
+                foreach (['id', 'accountId', 'connectionId'] as $key) {
+                    $this->assertArrayNotHasKey($key, $node, $where);
+                }
+                if (isset($node['accounts'])) {
+                    $walk($node['accounts'], "{$where}.accounts");
+                }
+            }
+        };
+
+        $transactions = $this->props($this->member);
+        $this->assertArrayNotHasKey('accountId', $transactions);
+        $this->assertCount(2, $transactions['accounts']);
+        $walk($transactions['accounts'], 'transactions.accounts');
+
+        $banks = $this->actingAs($this->member)->get(route('banks.index'))->assertOk()->viewData('page')['props'];
+        $this->assertCount(1, $banks['connections']);
+        $this->assertCount(1, $banks['bankAlerts']);
+        $walk($banks['connections'], 'banks.connections');
+        $walk($banks['bankAlerts'], 'bankAlerts');
+
+        $publicIds = [
+            ...array_column($transactions['accounts'], 'public_id'),
+            ...array_column($banks['connections'], 'public_id'),
+            ...array_column($banks['connections'][0]['accounts'], 'public_id'),
+            ...array_column($banks['bankAlerts'], 'connectionPublicId'),
+        ];
+        $this->assertCount(5, $publicIds);
+        foreach ($publicIds as $publicId) {
+            $this->assertTrue(Str::isUuid($publicId));
+        }
     }
 
     public function test_root_redirects_to_transactions(): void

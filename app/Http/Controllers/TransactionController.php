@@ -17,6 +17,7 @@ use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Pagination\LengthAwarePaginator;
+use Illuminate\Support\Str;
 use Inertia\Inertia;
 use Inertia\Response;
 
@@ -34,7 +35,9 @@ class TransactionController extends Controller
         $user = $request->user();
 
         $monthStart = $request->query('month') === self::ALL_MONTHS ? null : $this->month($request->query('month'));
-        $accountId = $this->accountFilter($request->query('account'), $user);
+        $accountFilter = $this->accountFilter($request->query('account'), $user);
+        $accountId = $accountFilter?->id;
+        $accountPublicId = $accountFilter?->public_id;
         $filters = TransactionFilters::fromRequest($request, $user);
 
         $inScope = fn (Builder $query) => $query
@@ -67,7 +70,7 @@ class TransactionController extends Controller
         return Inertia::render('transactions/index', [
             'month' => $monthStart?->format('Y-m') ?? self::ALL_MONTHS,
             'months' => $this->months($monthStart),
-            'accountId' => $accountId,
+            'account' => $accountPublicId,
             'filters' => [
                 'category' => $filters->category === null ? '' : (string) $filters->category,
                 'beneficiary' => $filters->beneficiary === null ? '' : (string) $filters->beneficiary,
@@ -79,7 +82,7 @@ class TransactionController extends Controller
                 ->orderBy('name')
                 ->get()
                 ->map(fn (Account $account) => [
-                    'id' => $account->id,
+                    'public_id' => $account->public_id,
                     'name' => $account->name,
                     'owner_name' => $account->user->name,
                 ])
@@ -115,19 +118,17 @@ class TransactionController extends Controller
         return CarbonImmutable::now(self::DISPLAY_TIME_ZONE)->startOfMonth();
     }
 
-    /** An account the user may see, else 404 (the same answer for a hidden and a missing one). */
-    private function accountFilter(mixed $value, User $user): ?int
+    /** An account the user may see, by its public id, else 404 (the same answer for a hidden, a missing and a malformed one). */
+    private function accountFilter(mixed $value, User $user): ?Account
     {
         if ($value === null || $value === '') {
             return null;
         }
 
-        $valid = is_string($value) && ctype_digit($value) && strlen($value) <= 18
-            && Account::query()->visibleTo($user)->whereKey((int) $value)->exists();
+        // A non-uuid string must never reach the uuid column: Postgres would raise an error instead of a 404.
+        abort_unless(is_string($value) && Str::isUuid($value), 404);
 
-        abort_unless($valid, 404);
-
-        return (int) $value;
+        return Account::query()->visibleTo($user)->where('public_id', $value)->firstOrFail();
     }
 
     /** @return list<string> the last 13 months, newest first, plus the selected one when it is older */

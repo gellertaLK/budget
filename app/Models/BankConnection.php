@@ -3,6 +3,7 @@
 namespace App\Models;
 
 use App\Enums\ConnectionStatus;
+use App\Models\Concerns\HasPublicId;
 use Carbon\CarbonImmutable;
 use Database\Factories\BankConnectionFactory;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
@@ -16,6 +17,7 @@ use Illuminate\Support\Collection;
 
 /**
  * @property int $id
+ * @property string $public_id Random uuid used in URLs and props instead of the sequential id
  * @property int $user_id
  * @property string $aspsp_name
  * @property string $aspsp_country
@@ -39,6 +41,8 @@ class BankConnection extends Model
 {
     /** @use HasFactory<BankConnectionFactory> */
     use HasFactory;
+
+    use HasPublicId;
 
     /** @return BelongsTo<User, $this> */
     public function user(): BelongsTo

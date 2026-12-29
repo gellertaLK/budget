@@ -40,14 +40,14 @@ class BankConnectionController extends Controller
                 ->orderBy('aspsp_name')->orderBy('id')
                 ->get()
                 ->map(fn (BankConnection $c) => [
-                    'id' => $c->id,
+                    'public_id' => $c->public_id,
                     'aspsp_name' => $c->aspsp_name,
                     'aspsp_country' => $c->aspsp_country,
                     'status' => $c->status->value,
                     'valid_until' => $c->valid_until?->toIso8601String(),
                     'last_synced_at' => $c->last_synced_at?->toIso8601String(),
                     'accounts' => $c->accounts->map(fn (Account $a) => [
-                        'id' => $a->id,
+                        'public_id' => $a->public_id,
                         'name' => $a->name,
                         'iban_last4' => $this->ibanLast4($a->iban),
                         'currency' => $a->currency,

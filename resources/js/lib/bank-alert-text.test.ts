@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { bankAlertText, type BankAlert } from './bank-alert-text';
 
 const base: BankAlert = {
-    connectionId: 1,
+    connectionPublicId: '7b0f5d3e-1c2a-4e6b-9a8d-3f4e5d6c7b8a',
     aspspName: 'CIB Bank',
     ownerName: 'Anna',
     kind: 'expiring',

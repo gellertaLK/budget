@@ -18,7 +18,7 @@ export function BankAlertBanner() {
         <div role="status" className="flex flex-col gap-2 px-4 pt-4 md:px-6">
             {bankAlerts.map((alert) => (
                 <Alert
-                    key={alert.connectionId}
+                    key={alert.connectionPublicId}
                     role="presentation"
                     variant={
                         alert.kind === 'expiring' ? 'default' : 'destructive'

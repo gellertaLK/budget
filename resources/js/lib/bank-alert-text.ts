@@ -1,5 +1,5 @@
 export type BankAlert = {
-    connectionId: number;
+    connectionPublicId: string;
     aspspName: string;
     ownerName: string;
     kind: 'expiring' | 'expired' | 'failing';
