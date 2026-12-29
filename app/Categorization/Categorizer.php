@@ -19,7 +19,9 @@ use Illuminate\Support\Facades\DB;
 /**
  * Categorizes the single-part transactions whose part is uncategorized or was set automatically: by the first
  * matching rule (by `sort`), else by learning from the newest manual choice for the same partner key that the
- * account owner may see, else back to uncategorized.
+ * account owner may see, else back to uncategorized. A hidden item (hidden part or hidden account) learns from
+ * everything its owner may see; a visible item learns only from visible choices, so a hidden choice never shows up
+ * on a visible item.
  *
  * Manual and transfer parts and split transactions are never written. `is_hidden` only ever becomes true, through a
  * hiding rule on an admin's account; a hiding rule does not exist for the member's accounts.
@@ -38,7 +40,7 @@ final class Categorizer
     {
         return DB::transaction(function () use ($counterpartyKey): int {
             $rules = CategorizationRule::query()->with('category')->orderBy('sort')->orderBy('id')->get();
-            /** @var array<int, array<string, array{category_id: int, expense: bool, beneficiary_user_id: int|null, owner_id: int}>> $sources */
+            /** @var array<int, array<int, array<string, array{category_id: int, expense: bool, beneficiary_user_id: int|null, owner_id: int}>>> $sources */
             $sources = [];
             /** @var array<string, array{changes: array<string, mixed>, ids: list<int>}> $writes */
             $writes = [];
@@ -51,8 +53,9 @@ final class Categorizer
                 }
 
                 $owner = $transaction->account->user;
-                $sources[$owner->id] ??= $this->sources($owner, $counterpartyKey);
-                $source = $transaction->counterparty_key === null ? null : ($sources[$owner->id][$transaction->counterparty_key] ?? null);
+                $hidden = (int) ($part->is_hidden || $transaction->account->is_hidden);
+                $sources[$owner->id][$hidden] ??= $this->sources($owner, (bool) $hidden, $counterpartyKey);
+                $source = $transaction->counterparty_key === null ? null : ($sources[$owner->id][$hidden][$transaction->counterparty_key] ?? null);
 
                 $changes = $this->changes($part, $this->byRule($transaction, $owner, $rules)
                     ?? $this->byLearning($source, $owner)
@@ -97,11 +100,12 @@ final class Categorizer
 
     /**
      * The newest manual choice per partner key that the owner may see, on single-part transactions only.
-     * Newest is the latest `booked_on`, then the highest part id. One query per owner.
+     * Newest is the latest `booked_on`, then the highest part id. One query per owner and visibility class: for a
+     * visible item only visible choices count, for a hidden item every choice the owner may see.
      *
      * @return array<string, array{category_id: int, expense: bool, beneficiary_user_id: int|null, owner_id: int}>
      */
-    private function sources(User $owner, ?string $counterpartyKey): array
+    private function sources(User $owner, bool $hidden, ?string $counterpartyKey): array
     {
         return TransactionPart::query()
             ->visibleTo($owner)
@@ -109,6 +113,7 @@ final class Categorizer
             ->join('accounts', 'accounts.id', '=', 'transactions.account_id')
             ->join('categories', 'categories.id', '=', 'transaction_parts.category_id')
             ->where('transaction_parts.categorized_by', CategorizedBy::Manual->value)
+            ->when(! $hidden, fn (Builder $query) => $query->where('transaction_parts.is_hidden', false)->where('accounts.is_hidden', false))
             ->whereNotNull('transactions.counterparty_key')
             ->when($counterpartyKey !== null, fn (Builder $query) => $query->where('transactions.counterparty_key', $counterpartyKey))
             ->whereNotExists(fn (QueryBuilder $siblings) => $siblings->selectRaw('1')

@@ -304,7 +304,7 @@ class CategorizerTest extends TestCase
             $this->item($this->memberAccount, 'Titok', ['counterparty_key' => 'TITOK']),
             $this->item($this->memberAccount, 'Friss', ['counterparty_key' => 'FRISS']),
         ];
-        $adminItem = $this->item($this->adminAccount, 'Bolt', ['counterparty_key' => 'BOLT']);
+        $adminItem = $this->item($this->adminAccount, 'Bolt', ['counterparty_key' => 'BOLT'], ['is_hidden' => true]);
 
         $this->assertSame(1, $this->categorize());
 
@@ -314,7 +314,37 @@ class CategorizerTest extends TestCase
         $part = $this->part($adminItem);
         $this->assertSame($gift->id, $part->category_id);
         $this->assertSame(CategorizedBy::Learned, $part->categorized_by);
+        $this->assertTrue($part->is_hidden);
+    }
+
+    public function test_visible_items_learn_only_from_visible_sources(): void
+    {
+        $food = $this->expense('Élelmiszer');
+        $gift = $this->expense('Ajándék');
+        $hiddenAccount = Account::factory()->hidden()->create(['user_id' => $this->admin->id]);
+        $this->manual($this->adminAccount, 'BOLT', $food, '2027-01-01');
+        $this->manual($this->adminAccount, 'BOLT', $gift, '2027-01-05', ['is_hidden' => true]);
+        $this->manual($hiddenAccount, 'KINCS', $gift, '2027-01-05');
+
+        $visible = $this->item($this->adminAccount, 'Bolt', ['counterparty_key' => 'BOLT']);
+        $hiddenPart = $this->item($this->adminAccount, 'Bolt', ['counterparty_key' => 'BOLT'], ['is_hidden' => true]);
+        $onHiddenAccount = $this->item($hiddenAccount, 'Bolt', ['counterparty_key' => 'BOLT']);
+        $visibleKincs = $this->item($this->adminAccount, 'Kincs', ['counterparty_key' => 'KINCS']);
+
+        $this->assertSame(3, $this->categorize());
+
+        $part = $this->part($visible);
+        $this->assertSame($food->id, $part->category_id);
+        $this->assertSame(CategorizedBy::Learned, $part->categorized_by);
         $this->assertFalse($part->is_hidden);
+
+        $part = $this->part($hiddenPart);
+        $this->assertSame($gift->id, $part->category_id);
+        $this->assertSame(CategorizedBy::Learned, $part->categorized_by);
+        $this->assertTrue($part->is_hidden);
+
+        $this->assertSame($gift->id, $this->part($onHiddenAccount)->category_id);
+        $this->assertUncategorized($visibleKincs);
     }
 
     public function test_learning_ignores_split_transactions_as_sources(): void
