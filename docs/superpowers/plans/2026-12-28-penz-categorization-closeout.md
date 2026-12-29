@@ -1,6 +1,6 @@
 # Budget – Plan 2: Categorization – close-out
 
-Plan: `docs/superpowers/plans/2026-12-28-penz-categorization.md`. Executed subagent-driven on branch `plan-2` (2026-12-28): one implementer and one task review per task, a final whole-branch review (opus) and one fix wave with a scoped re-review.
+Plan: `docs/superpowers/plans/2026-12-28-penz-categorization.md`. Executed subagent-driven on branch `plan-2` (2026-12-28): one implementer and one task review per task, a final whole-branch review (opus) and one fix wave with a scoped re-review. After the owner's decisions of 2026-12-29, Tasks 9 and 10 ran with a task review each (Task 10 on opus).
 
 ## Owner decisions (2026-12-29)
 
@@ -39,6 +39,10 @@ Plan: `docs/superpowers/plans/2026-12-28-penz-categorization.md`. Executed subag
 - Final: Ruling (declined-to-judge): deploy/migration ordering is plan 1 code and fine (pre-deploy dump, migrate in entrypoint) — cost if wrong: none.
 - Final: Ruling (declined-to-judge): concurrent edits are last-writer-wins — two-person household — cost if wrong: a rare lost edit.
 - Final: Ruling (declined-to-judge): runtime/360 px rendering — covered by the implementers' browser checks and the owner's phone check at Task 8 — cost if wrong: a layout fix.
+- Ruling: bank connections get public ids together with accounts — connection ids reach the member in /banks props and the shared bankAlerts, and a gap would reveal the same thing — cost if wrong: one more column.
+- Ruling: admin-only pages (categories, rules, users, the rule form's account list) keep sequential ids — only the admin sees them — cost if wrong: none for the member.
+- Ruling: no extra whole-branch review after Tasks 9–10; instead Task 10's task review runs on opus with the leak focus, Task 9's on sonnet — both are small, specified deltas after a clean final review — cost if wrong: a leak only a broader review would catch.
+- Ruling: Tasks 9–10 shipped without a further whole-branch review — Task 10's opus review covered the leak sweep across the code, not only its diff — cost if wrong: a leak a broader review would have caught.
 
 ## Deferred minors
 
@@ -92,3 +96,9 @@ Plan: `docs/superpowers/plans/2026-12-28-penz-categorization.md`. Executed subag
 - Final: minor (deferred): deleting every non-system category lets the next deploy's budget:seed-categories reseed the starting list.
 - Final: minor (deferred, revisit soon): no re-key path for counterparty_key when the word lists change; transaction_parts.transaction_id index missing.
 - Final: minor (deferred): hide() converts rule/learned parts to manual even on a repeat hide.
+- Task 9: minor (deferred): the (int)(bool) casts for the hidden-class array key could be a plain ternary (cosmetic).
+- Task 10: minor (deferred): the props walk rejects only id/accountId/connectionId; a future *_id key on an account/connection node would slip through.
+- Task 10: minor (deferred): BankLinkTest hidden-account 404 does not compare the body with a random uuid's.
+- Task 10: minor (deferred): test name test_non_numeric_ids_in_routes_are_404 is stale (both routes are uuid routes now).
+- Task 10: minor (deferred): test_member_props_never_contain_hidden_data could also assert the hidden account's public_id is absent.
+- Task 10: minor (deferred): the route-file guard is textual; it would not catch $router->bind( or an aliased facade.
