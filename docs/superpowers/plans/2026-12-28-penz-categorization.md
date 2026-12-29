@@ -467,3 +467,59 @@
     2. create one rule with „Mindig így”;
     3. split one item;
     4. check that „Besorolatlan” counts down.
+
+---
+
+## Amendment 2026-12-29: the owner's decisions after the final review
+
+The owner decided two open points (spec „Tanulás” and „Mit jelent a tagnak”). Tasks 9 and 10 run before Task 8's [deploy] step. The owner left „her transfer leg is labelled Átvezetés when its peer is hidden” and „the note is shared” as they are.
+
+### Task 9: Visible items learn only from visible items
+
+**Files:**
+
+- Modify: `app/Categorization/Categorizer.php`
+- Test: `tests/Feature/Categorization/CategorizerTest.php`
+
+**Rule:**
+
+- A candidate is **hidden** when its part `is_hidden` is true or its account `is_hidden` is true. A hidden candidate learns as today, from every manual choice its owner may see.
+- A candidate that is **not hidden** learns only from sources whose part and account are both not hidden.
+- Rules, the beneficiary mapping and everything else stay as they are. For the member nothing changes, because nothing she may see is hidden.
+- Sources stay one query per owner and visibility class (`$sources[$ownerId][$hiddenClass]`).
+
+- [ ] **Step 1: Write the failing test** `test_visible_items_learn_only_from_visible_sources`. The admin's manual BOLT sources are a visible one („Élelmiszer”, 2027-01-01) and a newer hidden part („Ajándék”, 2027-01-05). The admin's only KINCS source is on a hidden account („Ajándék”). Expected:
+    - a visible admin BOLT item learns „Élelmiszer”;
+    - a hidden-part admin BOLT item learns „Ajándék” and stays hidden;
+    - an admin BOLT item on the hidden account learns „Ajándék”;
+    - a visible admin KINCS item stays uncategorized.
+- [ ] **Step 2: Update** `test_learning_ignores_parts_the_owner_cannot_see`: its admin item becomes a hidden-part item. It still learns „Ajándék” and stays hidden; the member items stay uncategorized.
+- [ ] **Step 3: Run them**, the new test fails.
+- [ ] **Step 4: Implement**, run green. Checks, commit `feat: visible items learn only from visible items`.
+
+### Task 10: Public ids for accounts and bank connections
+
+**Files:**
+
+- Create:
+    - `app/Models/Concerns/HasPublicId.php`: a trait with the `creating` hook (`public_id = (string) Str::uuid()` when empty) and `getRouteKeyName(): string` returning `public_id`. `Transaction` switches to it.
+    - `database/migrations/2026_12_30_000004_add_public_id_to_accounts_and_bank_connections.php`: `public_id` uuid, not null, unique, DB default `gen_random_uuid()` on `accounts` and `bank_connections`, like Task 4.
+- Modify:
+    - `app/Models/Account.php`, `app/Models/BankConnection.php`: use the trait; document `public_id`.
+    - `routes/web.php`: the `account` binding resolves by `public_id` through `Account::visibleTo`; `accounts.update` uses `whereUuid('account')`.
+    - `app/Http/Controllers/TransactionController.php`:
+        - the `?account=` filter takes a `public_id`. A value that is not a uuid, or names an account the user may not see, is a 404 (the same answer for both).
+        - props: `accounts[]` is `{public_id, name, owner_name}`; the `accountId` prop becomes `account` (the `public_id` string or null).
+    - `app/Http/Controllers/BankConnectionController.php`: `connections[]` and their `accounts[]` carry `public_id` and no `id`.
+    - `app/Http/Middleware/HandleInertiaRequests.php`: `bankAlerts[].connectionId` becomes `connectionPublicId` (string).
+    - `resources/js`: the transactions page filter, the banks page (keys, field ids, `update(account.public_id)`), the alert banner, `bank-alert-text.ts`, `types/global.d.ts`, and their tests.
+    - Tests that pass `$account->id` as the `account` filter or read `id` from these props.
+- **Stays as it is:** admin-only pages (categories, rules, users) keep their sequential ids, because only the admin sees them. The rule form's account list and `categorization_rules.account_id` stay internal ids. Logs, foreign keys and console output keep internal ids.
+
+- [ ] **Step 1: Write the failing tests:**
+    - `test_member_props_carry_no_sequential_account_or_connection_ids` (TransactionListTest): as the member, the `/transactions` and `/banks` props and the shared `bankAlerts` contain no `id`, `accountId` or `connectionId` key in any account, connection or alert. Every account and connection carries a uuid `public_id`.
+    - `test_account_filter_takes_a_public_id` (TransactionListTest, replacing the numeric cases): filtering by a `public_id` works; the numeric id, `abc` and a random uuid are 404; for the member, a hidden account's `public_id` is 404 and for the admin it is 200.
+    - `test_account_update_uses_the_public_id` (BankLinkTest): the owner updates by `public_id`; the numeric id is 404; the member gets 404 for a hidden admin account's `public_id`.
+- [ ] **Step 2: Run them**, they fail.
+- [ ] **Step 3: Implement.** Plan 1's `test_member_props_never_contain_hidden_data` and Task 4's public-id tests stay green.
+- [ ] **Step 4: Run the tests**, green. Manual check at 360 px: the account filter and the banks page work. Checks, commit `feat: accounts and bank connections use random public ids`.

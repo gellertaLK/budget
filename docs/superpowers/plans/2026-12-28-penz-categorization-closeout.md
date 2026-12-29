@@ -2,12 +2,12 @@
 
 Plan: `docs/superpowers/plans/2026-12-28-penz-categorization.md`. Executed subagent-driven on branch `plan-2` (2026-12-28): one implementer and one task review per task, a final whole-branch review (opus) and one fix wave with a scoped re-review.
 
-## Open owner decisions
+## Owner decisions (2026-12-29)
 
-- Learning on the admin's own visible items may use his hidden manual parts (a visible new item at the same partner can get an „auto” category taught by a hidden one; the 24-hour delay gives time to review).
-- The transaction note is shared: on a partly hidden admin item the member sees the note.
-- Account ids are still sequential in member props and `?account=`; an id gap could hint that a hidden account exists (next plan).
-- Her own transfer leg is labelled „Átvezetés” when its peer is a hidden admin leg (plan 1 M4).
+- Learning: the admin's visible items learn only from visible items (Task 9).
+- Account and bank connection ids: random public ids in member props and routes (Task 10).
+- The note stays shared, also on a partly hidden admin item.
+- Her own transfer leg stays labelled „Átvezetés” when its peer is a hidden admin leg (plan 1 M4; not critical).
 
 ## Rulings made during execution
 

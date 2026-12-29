@@ -156,6 +156,7 @@ Ma ez sehol nincs egyben: a költések öt számlán, négy bankban oszlanak meg
     - összegben, grafikonon, kimutatásban;
     - a küszöbei számításában és az értesítéseiben;
     - átvezetés-párként sem.
+    - azonosítóként sem: a tagnak menő adatokban és címekben a tételek, a számlák és a bankkapcsolatok véletlen azonosítóval szerepelnek, nem sorszámmal, mert egy kimaradó sorszám elárulná az elrejtett számlát. **(a megrendelő döntése, 2026-12-29)**
 - **A szabályok listája:** a tag nem látja, mert az elárulná az elrejtést.
 - **Az admin nézete:** mindent lát, az elrejtett tételeket megjelölve.
 - **Hogyan kell megoldani:** a szűrésnek a lekérdezések szintjén, egy helyen kell történnie (például egy közös „látható tételek” lekérdezési hatókörrel), nem a felületen. Minden összesítés erre épüljön.
@@ -278,6 +279,7 @@ Az automatikusan besorolt tétel jelölve van („automatikus”), és bármikor
 - **Szabály törlése:** egy szabály soha nem tesz láthatóvá tételt. Ha egy elrejtő szabályt törölnek, az általa elrejtett tételek rejtve maradnak.
 - **Tanulás:**
     - Csak olyan kézi besorolásból tanul, amelyet a tétel számlájának tulajdonosa is láthat.
+    - Az admin nem elrejtett tétele csak nem elrejtett tételből tanul: elrejtett rész és elrejtett számla tétele nem forrás. Az elrejtett tétele bármelyik saját kézi besorolásából tanulhat. **(a megrendelő döntése, 2026-12-29)**
     - Megosztott tételből nem tanul.
     - A „kire ment” értéke így öröklődik:
         - a közös közös marad;
