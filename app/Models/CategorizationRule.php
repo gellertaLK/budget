@@ -62,6 +62,8 @@ class CategorizationRule extends Model
 
     /**
      * Whether the transaction meets every condition of the rule. It does not look at `hides`; the Categorizer does.
+     * An `Empty` rule ignores the pattern and needs the chosen text to be missing; the other operators never match
+     * an empty pattern.
      */
     public function matches(Transaction $transaction): bool
     {
@@ -73,6 +75,14 @@ class CategorizationRule extends Model
             || ($this->amount_min_huf_minor !== null && $amount < $this->amount_min_huf_minor)
             || ($this->amount_max_huf_minor !== null && $amount > $this->amount_max_huf_minor)) {
             return false;
+        }
+
+        if ($this->operator === RuleOperator::Empty) {
+            return match ($this->field) {
+                RuleField::Counterparty => $this->counterparties($transaction) === [],
+                RuleField::Description => TextFold::fold($transaction->description) === '',
+                RuleField::Any => $this->counterparties($transaction) === [] && TextFold::fold($transaction->description) === '',
+            };
         }
 
         $pattern = TextFold::fold($this->pattern);

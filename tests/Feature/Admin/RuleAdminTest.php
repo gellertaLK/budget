@@ -7,6 +7,7 @@ use App\Enums\CategorizedBy;
 use App\Enums\CategoryType;
 use App\Enums\DefaultBeneficiary;
 use App\Enums\RuleBeneficiary;
+use App\Enums\RuleOperator;
 use App\Models\Account;
 use App\Models\CategorizationRule;
 use App\Models\Category;
@@ -109,6 +110,29 @@ class RuleAdminTest extends TestCase
         // The admin's own list does carry them.
         $this->actingAs($admin)->get(route('admin.rules.index'))
             ->assertInertia(fn (Assert $page) => $page->component('admin/rules/index')->has('rules', 1));
+    }
+
+    public function test_an_empty_text_rule_needs_no_pattern_and_stores_none(): void
+    {
+        $admin = $this->admin();
+        $category = $this->expense();
+        $post = fn (array $overrides) => $this->actingAs($admin)->post(route('admin.rules.store'), $this->payload($category, $overrides));
+
+        $post(['operator' => 'empty', 'pattern' => '', 'field' => 'any', 'amount_min' => '99 900', 'amount_max' => '100 100'])
+            ->assertSessionHasNoErrors()->assertRedirect(route('admin.rules.index'));
+        $rule = CategorizationRule::query()->sole();
+        $this->assertSame(RuleOperator::Empty, $rule->operator);
+        $this->assertSame('', $rule->pattern);
+
+        // A pattern sent along with „üres” is dropped.
+        $this->actingAs($admin)->put(route('admin.rules.update', $rule), $this->payload($category, ['operator' => 'empty', 'pattern' => 'LIDL']))
+            ->assertSessionHasNoErrors();
+        $this->assertSame('', $rule->refresh()->pattern);
+
+        // Back to „tartalmazza” without a pattern is an error, and the rule stays as it was.
+        $this->actingAs($admin)->put(route('admin.rules.update', $rule), $this->payload($category, ['operator' => 'contains', 'pattern' => '']))
+            ->assertSessionHasErrors('pattern');
+        $this->assertSame(RuleOperator::Empty, $rule->refresh()->operator);
     }
 
     public function test_store_validates(): void

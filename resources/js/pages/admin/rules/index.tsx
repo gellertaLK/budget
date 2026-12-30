@@ -9,7 +9,7 @@ import { create, edit, move } from '@/routes/admin/rules';
 type Rule = {
     id: number;
     field: 'counterparty' | 'description' | 'any';
-    operator: 'contains' | 'equals';
+    operator: 'contains' | 'equals' | 'empty';
     pattern: string;
     account_name: string | null;
     direction: 'debit' | 'credit' | null;
@@ -34,6 +34,13 @@ const FIELD_LABEL: Record<Rule['field'], string> = {
 const OPERATOR_LABEL: Record<Rule['operator'], string> = {
     contains: 'tartalmazza',
     equals: 'pontosan',
+    empty: 'üres',
+};
+
+const EMPTY_FIELD_LABEL: Record<Rule['field'], string> = {
+    counterparty: 'a partner',
+    description: 'a közlemény',
+    any: 'a partner és a közlemény is',
 };
 
 const DIRECTION_LABEL = { debit: 'kiadás', credit: 'bevétel' } as const;
@@ -108,9 +115,10 @@ export default function RulesIndex({ rules }: Props) {
                             >
                                 <div className="min-w-0 flex-1">
                                     <p className="font-medium break-words">
-                                        Ha {FIELD_LABEL[rule.field]}{' '}
-                                        {OPERATOR_LABEL[rule.operator]}: „
-                                        {rule.pattern}” → {rule.category_name}
+                                        {rule.operator === 'empty'
+                                            ? `Ha ${EMPTY_FIELD_LABEL[rule.field]} üres`
+                                            : `Ha ${FIELD_LABEL[rule.field]} ${OPERATOR_LABEL[rule.operator]}: „${rule.pattern}”`}{' '}
+                                        → {rule.category_name}
                                         {beneficiary && `, ${beneficiary}`}
                                     </p>
                                     {(extra.length > 0 || rule.hides) && (

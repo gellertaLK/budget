@@ -32,7 +32,10 @@ class RuleRequest extends FormRequest
         return [
             'field' => ['required', Rule::enum(RuleField::class)],
             'operator' => ['required', Rule::enum(RuleOperator::class)],
-            'pattern' => ['required', 'string', 'max:100'],
+            'pattern' => [
+                Rule::requiredIf(fn () => $this->input('operator') !== RuleOperator::Empty->value),
+                'nullable', 'string', 'max:100',
+            ],
             'account_id' => ['nullable', 'integer', Rule::exists('accounts', 'id')],
             'direction' => ['nullable', Rule::enum(Direction::class)],
             'amount_min' => ['nullable', 'string', 'regex:'.self::AMOUNT_FORMAT],
@@ -85,11 +88,12 @@ class RuleRequest extends FormRequest
     public function ruleAttributes(): array
     {
         $beneficiary = RuleBeneficiary::tryFrom($this->string('beneficiary')->toString());
+        $operator = RuleOperator::from($this->string('operator')->toString());
 
         return [
             'field' => RuleField::from($this->string('field')->toString()),
-            'operator' => RuleOperator::from($this->string('operator')->toString()),
-            'pattern' => $this->string('pattern')->toString(),
+            'operator' => $operator,
+            'pattern' => $operator === RuleOperator::Empty ? '' : $this->string('pattern')->toString(),
             'account_id' => $this->filled('account_id') ? $this->integer('account_id') : null,
             'direction' => Direction::tryFrom($this->string('direction')->toString()),
             'amount_min_huf_minor' => $this->minor('amount_min'),

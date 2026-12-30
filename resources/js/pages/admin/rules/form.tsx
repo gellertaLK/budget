@@ -66,6 +66,7 @@ const FIELDS = [
 const OPERATORS = [
     ['contains', 'tartalmazza'],
     ['equals', 'pontosan'],
+    ['empty', 'üres'],
 ] as const;
 
 const DIRECTIONS = [
@@ -133,6 +134,7 @@ export default function RuleForm({
     }
 
     const title = rule ? 'Szabály szerkesztése' : 'Új szabály';
+    const isEmpty = form.data.operator === 'empty';
     const errors = form.errors as Record<string, string | undefined>;
 
     return (
@@ -154,7 +156,9 @@ export default function RuleForm({
                         <SelectContent>
                             {FIELDS.map(([value, label]) => (
                                 <SelectItem key={value} value={value}>
-                                    {label}
+                                    {isEmpty && value === 'any'
+                                        ? 'mindkettő'
+                                        : label}
                                 </SelectItem>
                             ))}
                         </SelectContent>
@@ -194,10 +198,13 @@ export default function RuleForm({
                             form.setData('pattern', e.target.value)
                         }
                         autoFocus={!rule && !prefill}
-                        required
+                        disabled={isEmpty}
+                        required={!isEmpty}
                     />
                     <p className="text-xs text-muted-foreground">
-                        Az ékezetet és a kis-nagybetűt nem veszi figyelembe.
+                        {isEmpty
+                            ? 'Üresnél csak azokra a tételekre illik, ahol a kiválasztott szöveg hiányzik.'
+                            : 'Az ékezetet és a kis-nagybetűt nem veszi figyelembe.'}
                     </p>
                     <InputError message={errors.pattern} />
                 </div>

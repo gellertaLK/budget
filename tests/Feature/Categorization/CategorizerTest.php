@@ -174,6 +174,59 @@ class CategorizerTest extends TestCase
         $this->assertSame($cafe->id, $this->part($kavezo)->category_id);
     }
 
+    public function test_empty_operator_matches_only_items_missing_that_text(): void
+    {
+        $category = $this->expense('Hitel');
+        $base = ['account_id' => $this->adminAccount->id, 'amount_minor' => -100000, 'amount_huf_minor' => -100000];
+        $full = new Transaction($base + ['counterparty_name' => 'Kis Bolt Kft', 'counterparty_key' => 'KIS BOLT', 'description' => 'Ajándék csomag']);
+        $noPartner = new Transaction($base + ['counterparty_name' => null, 'counterparty_key' => null, 'description' => 'Ajándék csomag']);
+        $keyOnly = new Transaction($base + ['counterparty_name' => null, 'counterparty_key' => 'AJANDEK', 'description' => 'Ajándék csomag']);
+        $blankDescription = new Transaction($base + ['counterparty_name' => 'Kis Bolt Kft', 'counterparty_key' => 'KIS BOLT', 'description' => " \n "]);
+        $textless = new Transaction($base + ['counterparty_name' => '  ', 'counterparty_key' => null, 'description' => null]);
+        $empty = fn (RuleField $field, Transaction $subject, string $pattern = ''): bool => (new CategorizationRule([
+            'field' => $field, 'operator' => RuleOperator::Empty, 'pattern' => $pattern, 'category_id' => $category->id,
+        ]))->matches($subject);
+
+        foreach (RuleField::cases() as $field) {
+            $this->assertFalse($empty($field, $full));
+            $this->assertTrue($empty($field, $textless));
+        }
+
+        $this->assertTrue($empty(RuleField::Counterparty, $noPartner));
+        $this->assertFalse($empty(RuleField::Description, $noPartner));
+        $this->assertFalse($empty(RuleField::Any, $noPartner));
+
+        // A key made from the description is a partner.
+        $this->assertFalse($empty(RuleField::Counterparty, $keyOnly));
+
+        $this->assertTrue($empty(RuleField::Description, $blankDescription));
+        $this->assertFalse($empty(RuleField::Counterparty, $blankDescription));
+        $this->assertFalse($empty(RuleField::Any, $blankDescription));
+
+        // A stray stored pattern does not matter.
+        $this->assertTrue($empty(RuleField::Any, $textless, 'LIDL'));
+    }
+
+    public function test_textless_rule_with_an_amount_band_categorizes_only_the_textless_debit(): void
+    {
+        $loan = $this->expense('Hitel');
+        $this->rule($loan, '', [
+            'field' => RuleField::Any, 'operator' => RuleOperator::Empty, 'direction' => Direction::Debit,
+            'amount_min_huf_minor' => 9990000, 'amount_max_huf_minor' => 10010000,
+        ]);
+        $repayment = $this->item($this->adminAccount, null, ['amount_minor' => -10000000, 'description' => null]);
+        $refund = $this->item($this->adminAccount, null, ['amount_minor' => 10000000, 'description' => null]);
+        $shop = $this->item($this->adminAccount, 'Kis Bolt Kft', ['amount_minor' => -10000000]);
+        $other = $this->item($this->adminAccount, null, ['amount_minor' => -5000000, 'description' => null]);
+
+        $this->categorize();
+
+        $this->assertSame($loan->id, $this->part($repayment)->category_id);
+        $this->assertUncategorized($refund);
+        $this->assertUncategorized($shop);
+        $this->assertUncategorized($other);
+    }
+
     public function test_fields_and_operators_select_what_is_compared(): void
     {
         $category = $this->expense('Ajándék');
