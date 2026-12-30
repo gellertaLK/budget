@@ -1,13 +1,8 @@
 import { Head, Link, router } from '@inertiajs/react';
 import { ArrowDown, ArrowUp, Eye, Pencil } from 'lucide-react';
 import Heading from '@/components/heading';
-import { Badge } from '@/components/ui/badge';
+import RuleSummary from '@/components/rule-summary';
 import { Button } from '@/components/ui/button';
-import {
-    beneficiaryLabel,
-    ruleConditions,
-    ruleSentence,
-} from '@/lib/rule-text';
 import type { Rule } from '@/lib/rule-text';
 import { create, edit, move } from '@/routes/admin/rules';
 import { index as transactionsIndex } from '@/routes/transactions';
@@ -44,38 +39,12 @@ export default function RulesIndex({ rules }: Props) {
 
                 <ul className="max-w-2xl space-y-2">
                     {rules.map((rule, index) => {
-                        const beneficiary = beneficiaryLabel(rule);
-                        const extra = ruleConditions(rule);
-
                         return (
                             <li
                                 key={rule.id}
                                 className="flex items-center gap-2 rounded-lg border p-2"
                             >
-                                <div className="min-w-0 flex-1">
-                                    <p className="font-medium break-words">
-                                        {ruleSentence(rule)} →{' '}
-                                        {rule.category_name}
-                                        {beneficiary && `, ${beneficiary}`}
-                                    </p>
-                                    {(extra.length > 0 || rule.hides) && (
-                                        <div className="flex flex-wrap gap-1 pt-1">
-                                            {extra.map((text) => (
-                                                <Badge
-                                                    key={text}
-                                                    variant="outline"
-                                                >
-                                                    {text}
-                                                </Badge>
-                                            ))}
-                                            {rule.hides && (
-                                                <Badge variant="secondary">
-                                                    elrejt
-                                                </Badge>
-                                            )}
-                                        </div>
-                                    )}
-                                </div>
+                                <RuleSummary rule={rule} />
                                 <Button
                                     variant="outline"
                                     size="icon"

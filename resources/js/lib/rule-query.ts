@@ -36,3 +36,15 @@ export function buildListQuery(
 
     return query;
 }
+
+/** The same relative url without its `page` query parameter. */
+export function withoutPage(url: string): string {
+    const [path, query = ''] = url.split('?', 2);
+    const params = new URLSearchParams(query);
+
+    params.delete('page');
+
+    const rest = params.toString();
+
+    return rest ? `${path}?${rest}` : path;
+}

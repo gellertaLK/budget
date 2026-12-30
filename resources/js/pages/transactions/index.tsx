@@ -3,6 +3,7 @@ import { Eye, EyeOff, SlidersHorizontal } from 'lucide-react';
 import { useState } from 'react';
 import Heading from '@/components/heading';
 import { Badge } from '@/components/ui/badge';
+import RuleSummary from '@/components/rule-summary';
 import TransactionEditor, {
     type CategoryOption,
     type EditorRow,
@@ -11,8 +12,8 @@ import { Button } from '@/components/ui/button';
 import { formatDate } from '@/lib/format-date';
 import { formatHuf, formatMoney } from '@/lib/money';
 import { beneficiaryName, type UserOption } from '@/lib/parts';
-import { buildListQuery } from '@/lib/rule-query';
-import { RULE_MATCH_LABEL, ruleBreakdown, ruleSentence } from '@/lib/rule-text';
+import { buildListQuery, withoutPage } from '@/lib/rule-query';
+import { RULE_MATCH_LABEL, ruleBreakdown } from '@/lib/rule-text';
 import type { Rule, RuleMatchStatus } from '@/lib/rule-text';
 import { cn } from '@/lib/utils';
 import { edit } from '@/routes/admin/rules';
@@ -177,6 +178,7 @@ function TransactionItem({
                         {match.status === 'other_rule' &&
                         match.other_rule_id !== null ? (
                             <Link
+                                className="inline-flex min-h-11 items-center sm:min-h-0"
                                 href={index({
                                     query: {
                                         rule: match.other_rule_id,
@@ -274,10 +276,10 @@ export default function Transactions({
                     {ruleFilter && (
                         <div className="space-y-3 rounded-lg border p-3 text-sm">
                             <div className="space-y-1">
-                                <p className="font-medium break-words">
-                                    Szabály: {ruleSentence(ruleFilter.rule)} →{' '}
-                                    {ruleFilter.rule.category_name}
-                                </p>
+                                <RuleSummary
+                                    rule={ruleFilter.rule}
+                                    prefix="Szabály: "
+                                />
                                 <p className="text-muted-foreground">
                                     Összesen {ruleFilter.total} tétel illik rá
                                     {Object.keys(ruleFilter.counts).some(
@@ -294,7 +296,9 @@ export default function Transactions({
                                 >
                                     <Link
                                         href={edit(ruleFilter.rule.id, {
-                                            query: { back: page.url },
+                                            query: {
+                                                back: withoutPage(page.url),
+                                            },
                                         })}
                                     >
                                         Szabály szerkesztése

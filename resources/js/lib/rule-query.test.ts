@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { buildListQuery } from './rule-query';
+import { buildListQuery, withoutPage } from './rule-query';
 
 const base = {
     month: '2026-12',
@@ -44,5 +44,23 @@ describe('buildListQuery', () => {
                 false,
             ),
         ).toEqual({ month: '2026-12', account: 'a', beneficiary: 'shared' });
+    });
+});
+
+describe('withoutPage', () => {
+    it('drops the page parameter and keeps the rest', () => {
+        expect(withoutPage('/transactions?month=all&rule=3&page=2')).toBe(
+            '/transactions?month=all&rule=3',
+        );
+    });
+
+    it('leaves a url without a page unchanged', () => {
+        expect(withoutPage('/transactions?month=all&rule=3')).toBe(
+            '/transactions?month=all&rule=3',
+        );
+    });
+
+    it('returns the bare path when page was the only parameter', () => {
+        expect(withoutPage('/transactions?page=4')).toBe('/transactions');
     });
 });
