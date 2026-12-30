@@ -58,9 +58,11 @@ final class RuleMatches
         }
 
         $isAdmin = (bool) $transaction->account->user->is_admin;
-        $first = $rules->first(fn (CategorizationRule $other): bool => ($isAdmin || ! $other->hides) && $other->matches($transaction));
+        $first = $rules
+            ->takeUntil(fn (CategorizationRule $other): bool => $other->id === $rule->id)
+            ->first(fn (CategorizationRule $other): bool => ($isAdmin || ! $other->hides) && $other->matches($transaction));
 
-        if ($first !== null && $first->id !== $rule->id) {
+        if ($first !== null) {
             return new RuleMatch(RuleMatchStatus::OtherRule, $first->id);
         }
 

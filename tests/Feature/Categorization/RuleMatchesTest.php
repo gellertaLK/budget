@@ -130,6 +130,18 @@ class RuleMatchesTest extends TestCase
         $this->assertSame(RuleMatchStatus::ThisRule, $matches[$admin->id]->status);
     }
 
+    public function test_hiding_rule_on_member_account_ignores_later_rules(): void
+    {
+        $item = $this->item('LIDL', account: $this->memberAccount);
+        $hiding = $this->rule('LID', ['sort' => 10, 'hides' => true]);
+        $this->rule('LIDL', ['sort' => 20]);
+
+        $match = (new RuleMatches)->for($hiding)[$item->id];
+
+        $this->assertSame(RuleMatchStatus::NoEffect, $match->status);
+        $this->assertNull($match->otherRuleId);
+    }
+
     public function test_learned_and_uncategorized_count_as_this_rule(): void
     {
         $learned = $this->item('LIDL', [CategorizedBy::Learned]);
