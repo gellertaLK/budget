@@ -264,6 +264,7 @@ A sorrend a következő:
     - Ha csak az egyik láb látszik (a másik számla nincs követve), nem átvezetés: besorolásra vár.
 2. **Szabályok** (az admin állítja be, sorrendjük számít).
     - **Feltétel:** a partner neve vagy a közlemény tartalmaz vagy egyezik egy szöveggel; ezen felül szűkíthet számlára, irányra és összegsávra.
+    - A feltétel lehet az is, hogy a szöveg **üres**: nincs partner, nincs közlemény, vagy egyik sincs. Például a szöveg nélküli hiteltörlesztéshez, összegsávval együtt. **(a megrendelő döntése, 2026-12-30)**
     - **Eredmény:** kategória, „kire ment”, elrejtés.
     - Egy kézi besorolásnál az admin egy kattintással szabályt csinálhat belőle („mindig így”).
 3. **Tanulás.** Ha nincs szabály, a program ugyanannak a partnernek a legutóbbi kézzel besorolt tételét követi: ugyanaz a kategória és ugyanaz a „kire ment”. Az elrejtést nem örökíti.
@@ -302,6 +303,7 @@ Az automatikusan besorolt tétel jelölve van („automatikus”), és bármikor
     - Az app telepíthető webalkalmazás (manifest + service worker), offline működés nélkül.
     - iPhone-on csak akkor kap értesítést, ha az oldal a kezdőképernyőhöz van adva (iOS 16.4 vagy újabb).
 - **Egyéb értesítések:** a hozzájárulás lejárata és a hibás lekérés (lásd fent).
+- **Új tételek:** a lekérés végén, ha a felhasználónak látható új tétel érkezett, egy értesítés megy neki a darabszámmal: „12 új tétel szinkronizálásra került”. Célja, hogy az admin a 24 órás késleltetés alatt elrejthesse, amit kell. A tagnak csak a saját számláinak új tételei számítanak. A fiók beállításaiban kikapcsolható, alapból be van kapcsolva. **(a megrendelő döntése, 2026-12-30)**
 - **Hasznos tartalom:** az értesítés szövege és adata csak azt tartalmazza, amit a címzett az appban is láthat.
 
 ### Képernyők (saját döntés)
@@ -329,6 +331,8 @@ Telefonra tervezve; a grafikonok asztali gépen is jól olvashatók. A felület 
 5. **Beállítások:**
     - Bankjaim, Küszöbeim, Értesítések ezen az eszközön;
     - az adminnak még: Kategóriák, Szabályok, Számlák, Fájlbetöltés, Felhasználók.
+
+A megrendelő kérésére (2026-12-30): hosszú lapon görgetés után jobb alul egy felirat nélküli „vissza a tetejére” nyíl jelenik meg; a felugró üzenetek („Mentve”) felül középen, rövid ideig látszanak.
 
 A megjelenés a builderé. Az Activity-vel azonos alapokra épül (starter kit, Tailwind), a grafikonkönyvtárat a builder választja.
 
