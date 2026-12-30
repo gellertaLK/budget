@@ -330,7 +330,7 @@ Telefonra tervezve; a grafikonok asztali gépen is jól olvashatók. A felület 
     - **„Sok kis tétel”:** az 5 000 Ft alatti tételek havi száma és összege partnerenként és kategóriánként. A 15% és az 5 000 Ft beállítható. **(saját döntés)**
 5. **Beállítások:**
     - Bankjaim, Küszöbeim, Értesítések ezen az eszközön;
-    - az adminnak még: Kategóriák, Szabályok, Számlák, Fájlbetöltés, Felhasználók.
+    - az adminnak még: Kategóriák, Szabályok, Számlák, Fájlbetöltés (a Bankjaim oldalon a CIB-számlánál), Felhasználók.
 
 A megrendelő kérésére (2026-12-30): hosszú lapon görgetés után jobb alul egy felirat nélküli „vissza a tetejére” nyíl jelenik meg; a felugró üzenetek („Mentve”) felül középen, rövid ideig látszanak.
 

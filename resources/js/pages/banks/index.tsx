@@ -1,4 +1,4 @@
-import { Head, router } from '@inertiajs/react';
+import { Head, Link, router } from '@inertiajs/react';
 import { useState } from 'react';
 import Heading from '@/components/heading';
 import { Badge } from '@/components/ui/badge';
@@ -9,6 +9,7 @@ import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { formatDate } from '@/lib/format-date';
 import { update } from '@/routes/accounts';
+import { create as importStatement } from '@/routes/admin/statements';
 import { store } from '@/routes/banks';
 
 type Status = 'active' | 'expired' | 'revoked';
@@ -20,6 +21,7 @@ type AccountRow = {
     currency: string;
     is_tracked: boolean;
     is_hidden?: boolean;
+    can_import_statement: boolean;
 };
 
 type Connection = {
@@ -160,6 +162,14 @@ function AccountItem({ account }: { account: AccountRow }) {
                     </div>
                 )}
             </div>
+            {account.can_import_statement && (
+                <Link
+                    href={importStatement(account.public_id)}
+                    className="inline-block text-sm underline underline-offset-4"
+                >
+                    Kivonat betöltése
+                </Link>
+            )}
         </li>
     );
 }

@@ -52,6 +52,7 @@ class BankConnectionController extends Controller
                         'iban_last4' => $this->ibanLast4($a->iban),
                         'currency' => $a->currency,
                         'is_tracked' => $a->is_tracked,
+                        'can_import_statement' => $user->is_admin && stripos($c->aspsp_name, 'CIB') !== false,
                         ...($user->is_admin ? ['is_hidden' => $a->is_hidden] : []),
                     ])->all(),
                 ])->all(),

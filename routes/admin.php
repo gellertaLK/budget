@@ -2,6 +2,7 @@
 
 use App\Http\Controllers\Admin\CategoryController;
 use App\Http\Controllers\Admin\RuleController;
+use App\Http\Controllers\Admin\StatementImportController;
 use App\Http\Controllers\Admin\UserController;
 use Illuminate\Support\Facades\Route;
 
@@ -27,4 +28,8 @@ Route::prefix('admin')->name('admin.')->middleware(['auth', 'admin'])->group(fun
     Route::put('rules/{rule}', [RuleController::class, 'update'])->whereNumber('rule')->name('rules.update');
     Route::delete('rules/{rule}', [RuleController::class, 'destroy'])->whereNumber('rule')->name('rules.destroy');
     Route::patch('rules/{rule}/move', [RuleController::class, 'move'])->whereNumber('rule')->name('rules.move');
+
+    Route::get('accounts/{account}/statements', [StatementImportController::class, 'create'])->whereUuid('account')->name('statements.create');
+    Route::post('accounts/{account}/statements/preview', [StatementImportController::class, 'preview'])->whereUuid('account')->name('statements.preview');
+    Route::post('accounts/{account}/statements', [StatementImportController::class, 'store'])->whereUuid('account')->name('statements.store');
 });

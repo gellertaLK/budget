@@ -123,6 +123,18 @@ A bankadatokat az Enable Banking szolgáltatja (PSD2). A beállítás egyszeri, 
 7. **Szinkron figyelése:** naponta kétszer fut, 06:00-kor és 18:00-kor. A futás kimenete (az összegző `N kapcsolat, M új tétel, K hiba` sor és a hibakódok) a scheduler konténer naplójába kerül: `docker compose -f deploy/budget/compose.yml logs --since 24h scheduler`. A futás végén mindenki kap egy push értesítést („12 új tétel szinkronizálásra került”), akinek látható új tétel érkezett; a kimenet utolsó sora (`N értesítés az új tételekről`) ezt számolja. Kikapcsolni a Beállítások → Értesítések oldalon lehet, fiókonként. A `journalctl -u budget-update` csak a telepítések naplója, a szinkroné nem. Kézi futtatás: `docker compose -f deploy/budget/compose.yml exec scheduler php artisan budget:sync`.
 8. **PSD2-korlát:** számlánként naponta legfeljebb 4 felügyelet nélküli lekérés engedélyezett. A napi két futás ez alatt marad.
 
+## CIB-kivonat betöltése
+
+A banki lekérés (PSD2) csak a közelmúltat adja vissza; a régebbi tételek a CIB netbankból letöltött havi PDF-kivonatokból tölthetők be.
+
+- **Hol:** az admin a „Bankok” oldalon a CIB-számla sorában a „Kivonat betöltése” hivatkozásra kattint. Egyszerre legfeljebb 12 PDF (egyenként legfeljebb 10 MB) választható.
+- **Mi kerül be:** csak a banki lekérés első tétele előtti időszak. Ami ugyanazon a napon vagy utána van, az már megvan a bankból, azt a kivonatból sosem töltjük be. Ha a számlának még nincs banki tétele, a kivonat minden tétele betölthető. A kivonat IBAN-jának egyeznie kell a számláéval.
+- **Előnézet:** a „Betöltés” előtt az „Előnézet” megmutatja fájlonként az időszakot és a tételszámokat. A „betöltendő” az új tételek száma; a „már megvan a bankból” a banki tétellel párosított vagy a banki időszakba eső tételeké; a „már betöltve” a korábban betöltött tételeké. Az „összevetés” sor azt mutatja, hogy a banki időszakba eső kivonati tételekből hány talált azonos napú és összegű banki tételt, és ezek közül hány egyezik szövegre és partnerkulcsra is. Hibás fájlnál (például más számlához tartozik, vagy az egyenleg nem stimmel) a „Betöltés” le van tiltva.
+- **Újrafeltöltés biztonságos:** ugyanazt a hónapot kétszer feltöltve nem keletkezik duplikátum, a már betöltött tételeket az előnézet „már betöltve”-ként jelzi.
+- **A fájl nem marad meg:** a PDF csak a feltöltés idejére kerül a szerver ideiglenes mappájába; sem a fájl, sem a szövege nem kerül tárolásra vagy naplóba.
+- **Betöltés közben:** ha épp banki lekérés fut, a betöltés üzenettel elutasítja a kérést; pár perc múlva újra lehet próbálni.
+- **Helyi ellenőrzés:** `php artisan budget:statement-check <fájlok>` kiírja fájlonként a tételek számát, az időszakot és az egyenleg-ellenőrzés eredményét, a kivonat szövegét nem.
+
 ## Besorolás
 
 Minden bankszinkron után az automatika ebben a sorrendben fut:
