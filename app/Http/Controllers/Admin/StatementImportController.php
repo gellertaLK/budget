@@ -23,6 +23,12 @@ class StatementImportController extends Controller
         return $this->page($account, null);
     }
 
+    /** A reload after a preview lands here (the preview URL is POST-only otherwise). */
+    public function previewRedirect(Account $account): RedirectResponse
+    {
+        return to_route('admin.statements.create', $account->public_id);
+    }
+
     public function preview(StatementUploadRequest $request, Account $account, CibStatementImport $import): Response|RedirectResponse
     {
         $this->ensureCib($account);
@@ -33,7 +39,7 @@ class StatementImportController extends Controller
                 $import->preview($account, $request->paths()),
             );
         } catch (Throwable $e) {
-            return $this->failed($e);
+            return $this->failed($account, $e);
         }
 
         return $this->page($account, [
@@ -53,7 +59,7 @@ class StatementImportController extends Controller
         try {
             $imported = $import->import($account, $request->paths());
         } catch (Throwable $e) {
-            return $this->failed($e);
+            return $this->failed($account, $e);
         }
 
         Inertia::flash('toast', ['type' => 'success', 'message' => "{$imported} tétel betöltve."]);
@@ -70,7 +76,7 @@ class StatementImportController extends Controller
         ]);
     }
 
-    private function failed(Throwable $e): RedirectResponse
+    private function failed(Account $account, Throwable $e): RedirectResponse
     {
         if ($e instanceof StatementException) {
             $message = $e->getMessage();
@@ -82,7 +88,8 @@ class StatementImportController extends Controller
 
         Inertia::flash('toast', ['type' => 'error', 'message' => $message]);
 
-        return back();
+        // Not back(): after a preview the Referer is the POST-only preview URL.
+        return to_route('admin.statements.create', $account->public_id);
     }
 
     private function ensureCib(Account $account): void

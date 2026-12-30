@@ -127,11 +127,32 @@ class StatementImportAdminTest extends TestCase
         $this->assertSame(0, Transaction::query()->count());
     }
 
+    public function test_a_failed_import_after_a_preview_returns_to_the_upload_page(): void
+    {
+        $admin = User::factory()->admin()->create();
+        $account = $this->cibAccount($admin);
+        $account->update(['iban' => 'HU99111122223333444455556666']);
+
+        $this->actingAs($admin)->from(route('admin.statements.preview', $account->public_id))
+            ->post(route('admin.statements.store', $account->public_id), ['files' => [$this->pdf()]])
+            ->assertRedirect(route('admin.statements.create', $account->public_id))
+            ->assertInertiaFlash('toast', ['type' => 'error', 'message' => 'Javítsd vagy vedd ki a hibás fájlt.']);
+    }
+
+    public function test_get_on_the_preview_url_redirects_to_the_upload_page(): void
+    {
+        $admin = User::factory()->admin()->create();
+        $account = $this->cibAccount($admin);
+
+        $this->actingAs($admin)->get(route('admin.statements.preview.show', $account->public_id))
+            ->assertRedirect(route('admin.statements.create', $account->public_id));
+    }
+
     public function test_unexpected_failure_gets_a_generic_toast_and_a_class_only_log(): void
     {
         $admin = User::factory()->admin()->create();
         $account = $this->cibAccount($admin);
-        // The import is final; a failing query inside it stands in for any unexpected error.
+        // The import is final and cannot be mocked, so hook the transactions query it runs; a failing query inside it stands in for any unexpected error.
         DB::listen(function ($query): void {
             if (str_contains($query->sql, '"transactions"')) {
                 throw new \RuntimeException('secret statement text');
