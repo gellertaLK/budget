@@ -160,9 +160,14 @@ class RuleController extends Controller
             };
         }
 
+        // An item with no partner text at all can only be matched by "empty".
+        $noPartnerText = ($transaction->counterparty_key === null || $transaction->counterparty_key === '')
+            && TextFold::fold($transaction->counterparty_name) === '';
+        $noText = $noPartnerText && TextFold::fold($transaction->description) === '';
+
         return [
-            'field' => 'counterparty',
-            'operator' => 'contains',
+            'field' => $noText ? 'any' : 'counterparty',
+            'operator' => $noPartnerText ? 'empty' : 'contains',
             'pattern' => mb_substr($pattern, 0, 100),
             'category_id' => $category?->id,
             'beneficiary' => $beneficiary?->value,

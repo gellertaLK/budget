@@ -204,6 +204,27 @@ class RuleAdminTest extends TestCase
         $this->assertSame($other->id, $first->parts()->sole()->category_id);
     }
 
+    public function test_create_prefills_empty_for_an_item_without_text(): void
+    {
+        $admin = $this->admin();
+        $account = Account::factory()->create(['user_id' => $admin->id]);
+        $transaction = Transaction::factory()->forAccount($account)->create([
+            'counterparty_name' => null, 'counterparty_key' => null, 'description' => null,
+        ]);
+        $prefill = fn () => $this->actingAs($admin)->get(route('admin.rules.create', ['from' => $transaction->public_id]));
+
+        $prefill()->assertInertia(fn (Assert $page) => $page
+            ->where('prefill.field', 'any')
+            ->where('prefill.operator', 'empty')
+            ->where('prefill.pattern', ''));
+
+        $transaction->update(['description' => 'Kártyás vásárlás']);
+        $prefill()->assertInertia(fn (Assert $page) => $page
+            ->where('prefill.field', 'counterparty')
+            ->where('prefill.operator', 'empty')
+            ->where('prefill.pattern', ''));
+    }
+
     public function test_create_prefills_from_a_transaction(): void
     {
         $admin = $this->admin();
