@@ -205,7 +205,7 @@ Ma ez sehol nincs egyben: a költések öt számlán, négy bankban oszlanak meg
 - **Szűkítés (a megrendelő döntése, 2026-12-28):**
     - A Revolut és a UniCredit betöltője nem kell, mert a banki lekérés megadta a teljes évet.
     - Az OTP betöltőjéről akkor születik döntés, amikor a tag csatlakozik.
-    - A CIB-nél a betöltés útja (PDF-kivonat vagy más export) még nyitott.
+    - A CIB-nél a havi PDF-kivonat a betöltés útja. **(a megrendelő döntése, 2026-12-30;** részletek: `2026-12-30-penz-cib-statement-import-design.md`**)**
     - A fájlbetöltés ezért külön tervbe kerül, a besorolás után. **(saját döntés)**
 
 ### Tételek, kategóriák, „kire ment”
