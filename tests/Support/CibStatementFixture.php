@@ -115,6 +115,17 @@ final class CibStatementFixture
         return $this;
     }
 
+    /** The statement as a tiny PDF (see MiniPdf), for tests that go through pdftotext. */
+    public function pdf(): string
+    {
+        $words = $this->words();
+
+        return MiniPdf::make(
+            array_map(fn (PdfWord $word) => [$word->page, $word->x, $word->y, $word->text], $words),
+            max(array_map(fn (PdfWord $word) => $word->page, $words)),
+        );
+    }
+
     /** @return list<PdfWord> */
     public function words(): array
     {

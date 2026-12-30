@@ -2,9 +2,7 @@
 
 namespace Tests\Feature\Statements;
 
-use App\Statements\PdfWord;
 use Tests\Support\CibStatementFixture;
-use Tests\Support\MiniPdf;
 use Tests\TestCase;
 
 class CheckStatementCommandTest extends TestCase
@@ -34,15 +32,10 @@ class CheckStatementCommandTest extends TestCase
 
     public function test_prints_counts_only(): void
     {
-        $words = CibStatementFixture::new('HU12 3456 7890 1234 5678 9012 3456', '2026-07-01', '2026-07-31', 50000000)
+        $pdf = CibStatementFixture::new('HU12 3456 7890 1234 5678 9012 3456', '2026-07-01', '2026-07-31', 50000000)
             ->item('2026-07-02', '2026-07-02', 'Kimeno azonnali utalas; IA26070100001', -1234500, ['11773016-12345678', 'Minta Bolt Kft.', 'Kozlemeny: rendeles 42'])
             ->item('2026-07-10', '2026-07-09', 'Bejovo jovairas; BJ26071000003', 25000000, ['Teszt Elek', 'Kozlemeny: fizetes'])
-            ->words();
-
-        $pdf = MiniPdf::make(
-            array_map(fn (PdfWord $word) => [$word->page, $word->x, $word->y, $word->text], $words),
-            max(array_map(fn (PdfWord $word) => $word->page, $words)),
-        );
+            ->pdf();
 
         $this->artisan('budget:statement-check', ['paths' => [$this->tempFile($pdf), $this->tempFile('hello')]])
             ->expectsOutput('1. fájl: 2 tétel, 2026-07-01 – 2026-07-31, egyenleg rendben')

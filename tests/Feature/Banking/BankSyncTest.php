@@ -12,11 +12,13 @@ use App\Models\Category;
 use App\Models\User;
 use App\Notifications\NewTransactionsSynced;
 use App\Rates\ExchangeRates;
+use App\Statements\IngestLock;
 use Carbon\CarbonImmutable;
 use Illuminate\Console\Scheduling\Schedule;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\Client\Request;
 use Illuminate\Support\Facades\Artisan;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Notification;
@@ -412,6 +414,28 @@ class BankSyncTest extends TestCase
         $part = $account->transactions()->firstOrFail()->parts()->firstOrFail();
         $this->assertSame($shopping->id, $part->category_id);
         $this->assertSame(CategorizedBy::Rule, $part->categorized_by);
+    }
+
+    public function test_sync_runs_inside_the_ingest_lock(): void
+    {
+        $this->connectionWithAccount('uid-1');
+        $heldDuringSync = null;
+        Http::fake(['api.enablebanking.com/accounts/uid-1/transactions*' => function () use (&$heldDuringSync) {
+            $probe = Cache::lock(IngestLock::NAME, 1);
+            $heldDuringSync = ! $probe->get();
+            if (! $heldDuringSync) {
+                $probe->release();
+            }
+
+            return Http::response(['transactions' => [$this->raw('a', '2027-01-01')]]);
+        }]);
+
+        $this->artisan('budget:sync')->expectsOutputToContain('1 kapcsolat, 1 új tétel, 0 hiba')->assertSuccessful();
+
+        $this->assertTrue($heldDuringSync);
+        $probe = Cache::lock(IngestLock::NAME, 1);
+        $this->assertTrue($probe->get());
+        $probe->release();
     }
 
     public function test_sync_command_with_connection_option_skips_inactive_connection(): void

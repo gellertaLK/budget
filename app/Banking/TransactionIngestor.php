@@ -24,7 +24,7 @@ final class TransactionIngestor
      * @param  list<BankTransactionData>  $items
      * @return int the number of new transactions
      */
-    public function ingest(Account $account, array $items, CarbonImmutable $importedAt): int
+    public function ingest(Account $account, array $items, CarbonImmutable $importedAt, TransactionSource $source = TransactionSource::Bank): int
     {
         $importedAt = $importedAt->utc();
         $visibleAt = Transaction::memberVisibleAt($account, $importedAt);
@@ -76,7 +76,7 @@ final class TransactionIngestor
                 'merchant_category_code' => $item->merchantCategoryCode,
                 'entry_reference' => $item->entryReference,
                 'dedup_key' => $dedupKey,
-                'source' => TransactionSource::Bank->value,
+                'source' => $source->value,
                 'imported_at' => $stamp,
                 'visible_to_member_at' => $visibleAt->utc()->format('Y-m-d H:i:sP'),
                 'created_at' => $stamp,

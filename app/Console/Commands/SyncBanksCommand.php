@@ -9,6 +9,7 @@ use App\Categorization\Categorizer;
 use App\Enums\ConnectionStatus;
 use App\Models\BankConnection;
 use App\Models\Transaction;
+use App\Statements\IngestLock;
 use Carbon\CarbonImmutable;
 use Illuminate\Console\Attributes\Description;
 use Illuminate\Console\Attributes\Signature;
@@ -20,7 +21,13 @@ class SyncBanksCommand extends Command
 {
     public function handle(BankSync $sync, TransferDetector $transfers, Categorizer $categorizer, NewTransactionsNotifier $notifier): int
     {
-        // Only the sync inserts transactions, so ids above this are the new ones (imported_at has whole-second precision).
+        // The whole run holds the ingest lock, which a statement import also takes: no file item lands in between.
+        return IngestLock::forSync()->block(IngestLock::SECONDS, fn (): int => $this->sync($sync, $transfers, $categorizer, $notifier));
+    }
+
+    private function sync(BankSync $sync, TransferDetector $transfers, Categorizer $categorizer, NewTransactionsNotifier $notifier): int
+    {
+        // Inside the ingest lock only the sync inserts transactions, so ids above this are the new ones.
         $afterId = (int) Transaction::query()->max('id');
 
         $query = BankConnection::query()->orderBy('id');
