@@ -11,7 +11,8 @@ function Toaster({ ...props }: ToasterProps) {
         <Sonner
             theme={appearance}
             className="toaster group"
-            position="bottom-right"
+            position="top-center"
+            duration={1500}
             containerAriaLabel="Értesítések"
             style={
                 {

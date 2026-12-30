@@ -3,6 +3,7 @@ import { AppShell } from '@/components/app-shell';
 import { AppSidebar } from '@/components/app-sidebar';
 import { AppSidebarHeader } from '@/components/app-sidebar-header';
 import { BankAlertBanner } from '@/components/bank-alert-banner';
+import { BackToTop } from '@/components/back-to-top';
 import type { AppLayoutProps } from '@/types';
 
 export default function AppSidebarLayout({
@@ -16,6 +17,7 @@ export default function AppSidebarLayout({
                 <AppSidebarHeader breadcrumbs={breadcrumbs} />
                 <BankAlertBanner />
                 {children}
+                <BackToTop />
             </AppContent>
         </AppShell>
     );
