@@ -4,6 +4,7 @@ namespace Tests\Feature\Statements;
 
 use App\Statements\PdfText;
 use App\Statements\StatementException;
+use Symfony\Component\Process\Exception\ProcessTimedOutException;
 use Tests\Support\MiniPdf;
 use Tests\TestCase;
 
@@ -53,5 +54,18 @@ class PdfTextTest extends TestCase
         $this->expectExceptionMessage('A fájl nem olvasható PDF.');
 
         (new PdfText)->words($path);
+    }
+
+    public function test_a_timeout_becomes_the_same_hungarian_message(): void
+    {
+        $path = $this->tempFile(MiniPdf::make([[1, 17.0, 100.0, 'Jutalek;']]));
+
+        try {
+            (new PdfText(0.001))->words($path);
+            $this->fail('A timeout should have been reported.');
+        } catch (StatementException $e) {
+            $this->assertSame('A fájl nem olvasható PDF.', $e->getMessage());
+            $this->assertInstanceOf(ProcessTimedOutException::class, $e->getPrevious());
+        }
     }
 }

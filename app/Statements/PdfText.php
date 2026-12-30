@@ -5,17 +5,25 @@ namespace App\Statements;
 use DOMDocument;
 use DOMElement;
 use DOMXPath;
+use Symfony\Component\Process\Exception\RuntimeException as ProcessException;
 use Symfony\Component\Process\Process;
 
 /** Reads the positioned words of a PDF with poppler's pdftotext. */
 final class PdfText
 {
+    public function __construct(private readonly float $timeout = 30.0) {}
+
     /** @return list<PdfWord> */
     public function words(string $path): array
     {
-        $process = new Process(['pdftotext', '-bbox-layout', $path, '-']);
-        $process->setTimeout(30);
-        $process->run();
+        $process = new Process(['pdftotext', '-bbox-layout', '--', $path, '-']);
+        $process->setTimeout($this->timeout);
+
+        try {
+            $process->run();
+        } catch (ProcessException $e) {
+            throw new StatementException('A fájl nem olvasható PDF.', 0, $e);
+        }
 
         if (! $process->isSuccessful()) {
             throw new StatementException('A fájl nem olvasható PDF.');
