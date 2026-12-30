@@ -179,6 +179,16 @@ class StatementImportAdminTest extends TestCase
         $this->assertSame(0, Transaction::query()->count());
     }
 
+    public function test_files_together_over_20_mb_are_refused(): void
+    {
+        $admin = User::factory()->admin()->create();
+        $account = $this->cibAccount($admin);
+        $files = array_map(fn (string $name) => UploadedFile::fake()->create($name, 9000, 'application/pdf'), ['a.pdf', 'b.pdf', 'c.pdf']);
+
+        $this->actingAs($admin)->post(route('admin.statements.preview', $account->public_id), ['files' => $files])
+            ->assertSessionHasErrors(['files' => 'A fájlok együtt legfeljebb 20 MB-osak lehetnek.']);
+    }
+
     public function test_banks_page_flags_only_the_admins_cib_account(): void
     {
         Http::fake();

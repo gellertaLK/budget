@@ -4,6 +4,7 @@ namespace App\Http\Requests\Admin;
 
 use Illuminate\Contracts\Validation\ValidationRule;
 use Illuminate\Foundation\Http\FormRequest;
+use Illuminate\Validation\Validator;
 
 class StatementUploadRequest extends FormRequest
 {
@@ -16,6 +17,27 @@ class StatementUploadRequest extends FormRequest
             'files' => ['required', 'array', 'min:1', 'max:'.self::MAX_FILES],
             'files.*' => ['file', 'mimes:pdf', 'max:10240'],
         ];
+    }
+
+    /** The server (nginx, php.ini) accepts 20 MB per request, so the files share it. */
+    public const int MAX_TOTAL_KB = 20480;
+
+    /** @return array<int, \Closure> */
+    public function after(): array
+    {
+        return [function (Validator $validator): void {
+            $total = 0;
+
+            $files = $this->file('files');
+
+            foreach (is_array($files) ? $files : [] as $file) {
+                $total += (int) $file->getSize();
+            }
+
+            if ($total > self::MAX_TOTAL_KB * 1024) {
+                $validator->errors()->add('files', 'A fájlok együtt legfeljebb 20 MB-osak lehetnek.');
+            }
+        }];
     }
 
     /** @return array<string, string> */
@@ -40,7 +62,9 @@ class StatementUploadRequest extends FormRequest
     {
         $paths = [];
 
-        foreach ($this->file('files', []) as $file) {
+        $files = $this->file('files');
+
+        foreach (is_array($files) ? $files : [] as $file) {
             if (($path = $file->getRealPath()) !== false) {
                 $paths[] = $path;
             }

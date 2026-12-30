@@ -3,12 +3,15 @@
 namespace Tests\Feature\Banking;
 
 use App\Banking\BankSync;
+use App\Banking\NewTransactionsNotifier;
 use App\Enums\CategorizedBy;
 use App\Enums\ConnectionStatus;
+use App\Enums\TransactionSource;
 use App\Models\Account;
 use App\Models\BankConnection;
 use App\Models\CategorizationRule;
 use App\Models\Category;
+use App\Models\Transaction;
 use App\Models\User;
 use App\Notifications\NewTransactionsSynced;
 use App\Rates\ExchangeRates;
@@ -489,6 +492,20 @@ class BankSyncTest extends TestCase
         Notification::assertSentTo($admin, NewTransactionsSynced::class, fn ($n): bool => $n->count === 3);
         Notification::assertSentToTimes($member, NewTransactionsSynced::class, 1);
         Notification::assertSentTo($member, NewTransactionsSynced::class, fn ($n): bool => $n->count === 2);
+    }
+
+    public function test_the_push_count_ignores_statement_file_rows(): void
+    {
+        Notification::fake();
+        $admin = User::factory()->admin()->create();
+        $account = Account::factory()->create(['user_id' => $admin->id]);
+        $after = (int) Transaction::query()->max('id');
+        Transaction::factory()->forAccount($account)->create(['source' => TransactionSource::Bank]);
+        Transaction::factory()->forAccount($account)->create(['source' => TransactionSource::File]);
+
+        $this->app->make(NewTransactionsNotifier::class)->notify($after);
+
+        Notification::assertSentTo($admin, NewTransactionsSynced::class, fn ($n): bool => $n->count === 1);
     }
 
     public function test_no_push_when_nothing_new_arrived(): void

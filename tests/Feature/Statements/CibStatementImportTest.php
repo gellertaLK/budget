@@ -284,6 +284,24 @@ class CibStatementImportTest extends TestCase
         $this->assertSame(2, Transaction::query()->count());
     }
 
+    public function test_a_retry_that_imports_nothing_still_categorizes_the_files_rows(): void
+    {
+        $account = $this->account();
+        $category = Category::factory()->create();
+        $path = $this->file($this->september()
+            ->item('2026-09-10', '2026-09-10', 'Kimeno azonnali utalas; IA26091000001', -500000, self::SHOP)
+            ->pdf());
+        $this->assertSame(1, $this->import()->import($account, [$path]));
+
+        // The first run died before categorizing: a rule now exists and the row is still uncategorized.
+        CategorizationRule::factory()->create(['category_id' => $category->id, 'pattern' => 'minta bolt']);
+        $this->assertNull(Transaction::query()->with('parts')->first()->parts[0]->category_id);
+
+        $this->assertSame(0, $this->import()->import($account, [$path]));
+
+        $this->assertSame($category->id, Transaction::query()->with('parts')->first()->parts[0]->category_id);
+    }
+
     public function test_import_refuses_while_a_sync_holds_the_lock(): void
     {
         $account = $this->account();

@@ -76,10 +76,9 @@ final class CibStatementImport
 
             $imported = $this->ingestor->ingest($account, $items, CarbonImmutable::now('UTC'), TransactionSource::File);
 
-            if ($imported > 0) {
-                $this->transfers->run();
-                $this->categorizer->run();
-            }
+            // Always, so a retry after a failed run still finishes the work.
+            $this->transfers->run();
+            $this->categorizer->run();
 
             return $imported;
         } finally {

@@ -6,6 +6,7 @@ import InputError from '@/components/input-error';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
+import { filesSignature } from '@/lib/statement-files';
 import { index as banksIndex } from '@/routes/banks';
 import { preview, store } from '@/routes/admin/statements';
 
@@ -90,6 +91,8 @@ export default function StatementImport({ account, report }: Props) {
     const [files, setFiles] = useState<File[]>([]);
     const [errors, setErrors] = useState<Record<string, string>>({});
     const [busy, setBusy] = useState(false);
+    // Which files the shown report was made from; any other choice makes it stale.
+    const [previewed, setPreviewed] = useState<string | null>(null);
 
     // The chosen files stay in state, so the import posts exactly what the preview showed.
     function choose(event: ChangeEvent<HTMLInputElement>) {
@@ -97,7 +100,7 @@ export default function StatementImport({ account, report }: Props) {
         setErrors({});
     }
 
-    function send(url: string) {
+    function send(url: string, isPreview: boolean) {
         router.post(
             url,
             { files },
@@ -106,15 +109,22 @@ export default function StatementImport({ account, report }: Props) {
                 preserveScroll: true,
                 onStart: () => setBusy(true),
                 onFinish: () => setBusy(false),
-                onSuccess: () => setErrors({}),
+                onSuccess: () => {
+                    setErrors({});
+                    if (isPreview) {
+                        setPreviewed(filesSignature(files));
+                    }
+                },
                 onError: setErrors,
             },
         );
     }
 
+    const current = report !== null && previewed === filesSignature(files);
     const hasError = report?.files.some((file) => file.error !== null) ?? false;
     const canImport =
         report !== null &&
+        current &&
         !hasError &&
         report.totals.to_import > 0 &&
         files.length === report.files.length &&
@@ -151,7 +161,9 @@ export default function StatementImport({ account, report }: Props) {
                 <div className="flex flex-wrap gap-2">
                     <Button
                         disabled={files.length === 0 || busy}
-                        onClick={() => send(preview(account.public_id).url)}
+                        onClick={() =>
+                            send(preview(account.public_id).url, true)
+                        }
                     >
                         Előnézet
                     </Button>
@@ -160,7 +172,7 @@ export default function StatementImport({ account, report }: Props) {
                     </Button>
                 </div>
 
-                {report !== null && (
+                {report !== null && current && (
                     <section className="space-y-4">
                         <ul className="space-y-2">
                             {report.files.map((file) => (
@@ -189,7 +201,9 @@ export default function StatementImport({ account, report }: Props) {
 
                         <Button
                             disabled={!canImport}
-                            onClick={() => send(store(account.public_id).url)}
+                            onClick={() =>
+                                send(store(account.public_id).url, false)
+                            }
                         >
                             Betöltés
                         </Button>

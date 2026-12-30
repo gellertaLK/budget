@@ -2,6 +2,7 @@
 
 namespace App\Banking;
 
+use App\Enums\TransactionSource;
 use App\Models\Transaction;
 use App\Models\User;
 use App\Notifications\NewTransactionsSynced;
@@ -26,7 +27,9 @@ class NewTransactionsNotifier
             ->get();
 
         foreach ($users as $user) {
-            $count = Transaction::query()->visibleTo($user)->where('transactions.id', '>', $afterId)->count();
+            $count = Transaction::query()->visibleTo($user)->where('transactions.id', '>', $afterId)
+                ->where('transactions.source', TransactionSource::Bank->value)
+                ->count();
 
             if ($count < 1) {
                 continue;

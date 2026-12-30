@@ -127,7 +127,7 @@ A bankadatokat az Enable Banking szolgáltatja (PSD2). A beállítás egyszeri, 
 
 A banki lekérés (PSD2) csak a közelmúltat adja vissza; a régebbi tételek a CIB netbankból letöltött havi PDF-kivonatokból tölthetők be.
 
-- **Hol:** az admin a „Bankok” oldalon a CIB-számla sorában a „Kivonat betöltése” hivatkozásra kattint. Egyszerre legfeljebb 12 PDF (egyenként legfeljebb 10 MB) választható.
+- **Hol:** az admin a „Bankok” oldalon a CIB-számla sorában a „Kivonat betöltése” hivatkozásra kattint. Egyszerre legfeljebb 12 PDF (egyenként legfeljebb 10 MB) választható, de a fájlok együtt legfeljebb 20 MB-osak lehetnek (ennyit enged át a kiszolgáló egy kérésben).
 - **Mi kerül be:** csak a banki lekérés első tétele előtti időszak. Ami ugyanazon a napon vagy utána van, az már megvan a bankból, azt a kivonatból sosem töltjük be. Ha a számlának még nincs banki tétele, a kivonat minden tétele betölthető. A kivonat IBAN-jának egyeznie kell a számláéval.
 - **Előnézet:** a „Betöltés” előtt az „Előnézet” megmutatja fájlonként az időszakot és a tételszámokat. A „betöltendő” az új tételek száma; a „már megvan a bankból” a banki tétellel párosított vagy a banki időszakba eső tételeké; a „már betöltve” a korábban betöltött tételeké. Az „összevetés” sor azt mutatja, hogy a banki időszakba eső kivonati tételekből hány talált azonos napú és összegű banki tételt, és ezek közül hány egyezik szövegre és partnerkulcsra is. Hibás fájlnál (például más számlához tartozik, vagy az egyenleg nem stimmel) a „Betöltés” le van tiltva.
 - **Újrafeltöltés biztonságos:** ugyanazt a hónapot kétszer feltöltve nem keletkezik duplikátum, a már betöltött tételeket az előnézet „már betöltve”-ként jelzi.
