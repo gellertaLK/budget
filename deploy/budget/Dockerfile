@@ -9,6 +9,9 @@ FROM node:24-bookworm-slim AS node
 FROM php:8.4-fpm-bookworm AS php-base
 COPY --from=mlocati/php-extension-installer:latest /usr/bin/install-php-extensions /usr/local/bin/
 RUN install-php-extensions pdo_pgsql intl zip bcmath
+RUN apt-get update \
+    && apt-get install -y --no-install-recommends poppler-utils \
+    && rm -rf /var/lib/apt/lists/*
 COPY deploy/budget/php.ini /usr/local/etc/php/conf.d/zz-app.ini
 WORKDIR /var/www/html
 
