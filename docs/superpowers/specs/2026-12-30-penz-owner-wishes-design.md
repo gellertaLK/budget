@@ -23,7 +23,8 @@ Mellékesen: a „Mentve” buborék szabályok sorozatos mentésénél másodpe
     - közlemény: nincs közlemény;
     - bármelyik: üresnél ez „mindkettő”: se partner, se közlemény. A szabálylistában: „Ha a partner és a közlemény is üres”.
 - „Üres” az a szöveg, amiből az egységesítés (ékezet, kis-nagybetű, szóközök) után semmi nem marad, tehát a csak szóközből vagy sortörésből álló is.
-- A többi feltétel (számla, irány, összegsáv) ugyanúgy szűkít. A megrendelő a hiteltörlesztéshez szűk tól-ig összegsávot ad meg.
+- A többi feltétel (számla, irány, összegsáv) ugyanúgy szűkít.
+- A „Mindig így” egy partner nélküli tételen eleve „üres” egyezéssel tölti ki az űrlapot; ha a közlemény is üres, „mindkettő” mezővel. **(végső ellenőrzés, 2026-12-30)** A megrendelő a hiteltörlesztéshez szűk tól-ig összegsávot ad meg.
 - Éles adat (darabszám, 2026-12-30): a CIB-en 6 tételnek nincs se partnere, se közleménye; ebből 3 kiadás, 4 különböző összeggel. A többi banknál ilyen tétel nincs. Az „üres” + kiadás + összegsáv tehát pontosan a törlesztést fogja meg.
 
 ### 2. Vissza a lap tetejére
@@ -31,10 +32,11 @@ Mellékesen: a „Mentve” buborék szabályok sorozatos mentésénél másodpe
 - Kerek, felirat nélküli gomb felfelé mutató nyíllal, jobb alul, minden oldalon (a közös keretben).
 - Akkor jelenik meg, ha a lap több mint egy képernyőnyit le van görgetve; koppintásra a lap tetejére gördül.
 - iPhone-on a kezdőképernyő-csík fölött marad.
+- A lap alján hely marad neki, így nem takarja el az utolsó gombokat (például a „Következő” oldalt).
 
 ### 3. Felugró üzenetek
 
-- Felül középen jelennek meg, 1,5 másodpercig (eddig jobb alul, 4 másodpercig).
+- Felül középen jelennek meg, 1,5 másodpercig (eddig jobb alul, 4 másodpercig). A hibaüzenetek 5 másodpercig maradnak, hogy telefonon is el lehessen olvasni őket. **(végső ellenőrzés, 2026-12-30)**
 - Indok: amíg az egér a buborék fölött van, a buborék nem tűnik el, így az alatta lévő gombra célzás közben ott ragadt. Felül nincs alatta gomb, és nem ütközik a nyíllal.
 
 ### 4. Értesítés az új tételekről
