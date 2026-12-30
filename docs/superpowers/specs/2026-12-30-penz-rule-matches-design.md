@@ -3,6 +3,7 @@
 ## Cél és miért
 
 A tulajdonos a meglévő szabályokat akarja ellenőrizni, és szükség esetén finomhangolni:
+
 - látni, mely tételekre illik egy szabály;
 - látni, hogy ezek közül melyiket sorolta be ténylegesen ez a szabály;
 - a félresorolt tételt helyben javítani;
@@ -39,14 +40,14 @@ A Szabályok oldalon minden sor kap egy szem ikont (`Eye`, felirata „Találato
 
 Csak szabály-szűrő mellett jelenik meg, a kategória mellett, kis jelvényként. Egy tételre pontosan egy jelölés jut, ebben a sorrendben vizsgálva:
 
-| Jelölés | Mikor |
-| --- | --- |
-| „bontott” | több része van; a gép nem sorol be bontott tételt |
-| „átvezetés” | a része `transfer` |
-| „kézzel” | a része `manual` |
-| „másik szabály” | egy feljebb lévő, erre a tételre ható szabály illik rá |
-| „nem hat” | rejtő szabály a tag számláján, mert ott a rejtő szabály nem hat |
-| „ez a szabály” | minden más eset; ilyenkor a besorolás ennek a szabálynak az eredménye |
+| Jelölés         | Mikor                                                                 |
+| --------------- | --------------------------------------------------------------------- |
+| „bontott”       | több része van; a gép nem sorol be bontott tételt                     |
+| „átvezetés”     | a része `transfer`                                                    |
+| „kézzel”        | a része `manual`                                                      |
+| „másik szabály” | egy feljebb lévő, erre a tételre ható szabály illik rá                |
+| „nem hat”       | rejtő szabály a tag számláján, mert ott a rejtő szabály nem hat       |
+| „ez a szabály”  | minden más eset; ilyenkor a besorolás ennek a szabálynak az eredménye |
 
 - „Feljebb lévő, erre a tételre ható” ugyanazt jelenti, mint a Categorizerben: rejtő szabály csak az admin számláján hat.
 - A „másik szabály” jelvény link: az elvivő szabály találataira visz, így látszik, melyik szabály nyert.
