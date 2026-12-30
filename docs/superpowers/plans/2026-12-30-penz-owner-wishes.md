@@ -61,11 +61,13 @@
 ### Task 1: The „üres” rule condition
 
 **Files:**
+
 - Modify: `app/Enums/RuleOperator.php`, `app/Models/CategorizationRule.php`, `app/Http/Requests/Admin/RuleRequest.php`
 - Modify: `resources/js/pages/admin/rules/form.tsx`, `resources/js/pages/admin/rules/index.tsx`
 - Test: `tests/Feature/Categorization/CategorizerTest.php`, `tests/Feature/Admin/RuleAdminTest.php`
 
 **Interfaces:**
+
 - Produces: `RuleOperator::Empty` (value `'empty'`). The operator props of `admin/rules/index` and `admin/rules/form` may now be `'empty'`.
 
 - [ ] **Step 1: Write the failing matcher test** in `CategorizerTest`, next to `test_fields_and_operators_select_what_is_compared`:
@@ -216,10 +218,12 @@ git commit -m "feat: rules can require that an item has no text"
 ### Task 2: Back to top, and toasts that stay out of the way
 
 **Files:**
+
 - Create: `resources/js/lib/back-to-top.ts`, `resources/js/lib/back-to-top.test.ts`, `resources/js/components/back-to-top.tsx`
 - Modify: `resources/js/layouts/app/app-sidebar-layout.tsx`, `resources/js/components/ui/sonner.tsx`
 
 **Interfaces:**
+
 - Produces: `showsBackToTop(scrollY: number, viewportHeight: number): boolean` in `@/lib/back-to-top`; the `BackToTop` component (no props).
 
 - [ ] **Step 1: Write the failing unit test** `resources/js/lib/back-to-top.test.ts`:
@@ -282,11 +286,13 @@ git commit -m "feat: back-to-top arrow; short toasts at the top"
 ### Task 3: Push after a sync that brought new items
 
 **Files:**
+
 - Create: `database/migrations/2026_12_31_000001_add_notify_new_transactions_to_users_table.php`, `app/Notifications/NewTransactionsSynced.php`, `app/Banking/NewTransactionsNotifier.php`
 - Modify: `app/Models/User.php`, `app/Console/Commands/SyncBanksCommand.php`, `app/Http/Controllers/Settings/NotificationController.php`, `routes/settings.php`, `resources/js/pages/settings/notifications.tsx`
 - Test: `tests/Feature/Banking/BankSyncTest.php` (it has the `raw()`, `fakeTransactions()` and exchange-rate helpers), `tests/Feature/Settings/NotificationSettingsTest.php`
 
 **Interfaces:**
+
 - Consumes: `Transaction::scopeVisibleTo(User)`; the sequential `transactions.id` (only the sync inserts, and `withoutOverlapping` keeps it single).
 - Produces:
     - column `users.notify_new_transactions` (boolean, not null, default `true`), fillable, cast to `bool`;
