@@ -6,6 +6,7 @@ use App\Enums\CategorizedBy;
 use App\Enums\CategoryType;
 use App\Models\Account;
 use App\Models\BankConnection;
+use App\Models\CategorizationRule;
 use App\Models\Category;
 use App\Models\Transaction;
 use App\Models\TransactionPart;
@@ -583,5 +584,138 @@ class TransactionListTest extends TestCase
     public function test_guests_are_sent_to_login_from_root(): void
     {
         $this->get('/')->assertRedirect(route('login'));
+    }
+
+    private function lidlRule(): CategorizationRule
+    {
+        return CategorizationRule::factory()->create(['pattern' => 'LIDL', 'sort' => 10]);
+    }
+
+    private function lidl(Account $account, string $bookedOn, int $amount = -1000, string $name = 'LIDL Budapest'): Transaction
+    {
+        return $this->tx($account, $bookedOn, [[$amount, false, null]], ['counterparty_name' => $name, 'counterparty_key' => 'LIDL']);
+    }
+
+    public function test_rule_filter_lists_only_matching_items(): void
+    {
+        $this->travelTo('2027-01-10 06:00:00');
+        $account = Account::factory()->for($this->admin)->create();
+        $rule = $this->lidlRule();
+        $lidl = $this->lidl($account, '2027-01-05');
+        $this->tx($account, '2027-01-06', [[-500, false, null]], ['counterparty_name' => 'SPAR Győr', 'counterparty_key' => 'SPAR']);
+
+        $props = $this->props($this->admin, ['rule' => $rule->id, 'month' => 'all']);
+
+        $this->assertSame([$lidl->public_id], array_column($props['transactions']['data'], 'public_id'));
+        $this->assertSame((string) $rule->id, $props['filters']['rule']);
+    }
+
+    public function test_rule_filter_props_carry_rule_total_and_counts(): void
+    {
+        $this->travelTo('2027-01-10 06:00:00');
+        $account = Account::factory()->for($this->admin)->create();
+        $rule = $this->lidlRule();
+        $a = $this->lidl($account, '2027-01-05');
+        $b = $this->lidl($account, '2027-01-06');
+        $manual = $this->lidl($account, '2027-01-07');
+        $manual->parts()->update(['categorized_by' => CategorizedBy::Manual]);
+
+        $props = $this->props($this->admin, ['rule' => $rule->id, 'month' => 'all']);
+
+        $this->assertSame($rule->id, $props['rule_filter']['rule']['id']);
+        $this->assertSame('LIDL', $props['rule_filter']['rule']['pattern']);
+        $this->assertSame(3, $props['rule_filter']['total']);
+        $counts = $props['rule_filter']['counts'];
+        ksort($counts);
+        $this->assertSame(['manual' => 1, 'this_rule' => 2], $counts);
+
+        $byId = collect($props['transactions']['data'])->keyBy('public_id');
+        $this->assertSame(['status' => 'this_rule', 'other_rule_id' => null], $byId[$a->public_id]['rule_match']);
+        $this->assertSame('this_rule', $byId[$b->public_id]['rule_match']['status']);
+        $this->assertSame('manual', $byId[$manual->public_id]['rule_match']['status']);
+    }
+
+    public function test_rule_filter_total_ignores_other_filters(): void
+    {
+        $this->travelTo('2027-01-10 06:00:00');
+        $account = Account::factory()->for($this->admin)->create();
+        $rule = $this->lidlRule();
+        $this->lidl($account, '2027-01-05');
+        $this->lidl($account, '2026-11-05');
+
+        $props = $this->props($this->admin, ['rule' => $rule->id]);
+
+        $this->assertCount(1, $props['transactions']['data']);
+        $this->assertSame(2, $props['rule_filter']['total']);
+        $this->assertSame(['this_rule' => 2], $props['rule_filter']['counts']);
+    }
+
+    public function test_rule_filter_with_no_matches(): void
+    {
+        $this->travelTo('2027-01-10 06:00:00');
+        $account = Account::factory()->for($this->admin)->create();
+        $rule = $this->lidlRule();
+        $this->tx($account, '2027-01-06', [[-500, false, null]], ['counterparty_name' => 'SPAR Győr', 'counterparty_key' => 'SPAR']);
+
+        $props = $this->props($this->admin, ['rule' => $rule->id, 'month' => 'all']);
+
+        $this->assertSame(0, $props['rule_filter']['total']);
+        $this->assertSame([], $props['rule_filter']['counts']);
+        $this->assertSame([], $props['transactions']['data']);
+        $this->assertSame(0, $props['totals']['spending_huf_minor']);
+    }
+
+    public function test_rule_filter_spending_counts_only_matches(): void
+    {
+        $this->travelTo('2027-01-10 06:00:00');
+        $account = Account::factory()->for($this->admin)->create();
+        $rule = $this->lidlRule();
+        $this->lidl($account, '2027-01-05', -1000);
+        $this->tx($account, '2027-01-06', [[-7000, false, null]], ['counterparty_name' => 'SPAR Győr', 'counterparty_key' => 'SPAR']);
+
+        $props = $this->props($this->admin, ['rule' => $rule->id, 'month' => 'all']);
+
+        $this->assertSame(1000, $props['totals']['spending_huf_minor']);
+    }
+
+    public function test_rule_filter_keeps_rule_in_pagination_links(): void
+    {
+        $this->travelTo('2027-01-10 06:00:00');
+        $account = Account::factory()->for($this->admin)->create();
+        $rule = $this->lidlRule();
+        for ($i = 0; $i < 101; $i++) {
+            $this->lidl($account, '2027-01-05');
+        }
+
+        $props = $this->props($this->admin, ['rule' => $rule->id, 'month' => 'all']);
+
+        $this->assertStringContainsString('rule='.$rule->id, $props['transactions']['next_page_url']);
+        $this->assertSame(101, $props['rule_filter']['total']);
+    }
+
+    public function test_invalid_or_missing_rule_is_404_for_admin(): void
+    {
+        $this->actingAs($this->admin)->get(route('transactions.index', ['rule' => 'abc']))->assertNotFound();
+        $this->actingAs($this->admin)->get(route('transactions.index', ['rule' => '999999']))->assertNotFound();
+    }
+
+    public function test_member_rule_parameter_is_ignored(): void
+    {
+        $this->travelTo('2027-01-10 06:00:00');
+        $account = Account::factory()->for($this->member)->create();
+        $this->lidlRule();
+        $this->lidl($account, '2027-01-05');
+        $this->tx($account, '2027-01-06', [[-500, false, null]], ['counterparty_name' => 'SPAR Győr', 'counterparty_key' => 'SPAR']);
+
+        foreach (['1', 'abc', '999999'] as $value) {
+            $props = $this->props($this->member, ['rule' => $value, 'month' => 'all']);
+
+            $this->assertNull($props['rule_filter']);
+            $this->assertSame('', $props['filters']['rule']);
+            $this->assertCount(2, $props['transactions']['data']);
+            foreach ($props['transactions']['data'] as $row) {
+                $this->assertArrayNotHasKey('rule_match', $row);
+            }
+        }
     }
 }

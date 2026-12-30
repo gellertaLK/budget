@@ -2,15 +2,19 @@
 
 namespace App\Http\Controllers;
 
+use App\Categorization\RuleMatch;
+use App\Categorization\RuleMatches;
 use App\Enums\CategorizedBy;
 use App\Enums\CategoryType;
 use App\Http\Requests\HideRequest;
 use App\Models\Account;
+use App\Models\CategorizationRule;
 use App\Models\Transaction;
 use App\Models\TransactionPart;
 use App\Models\User;
 use App\Support\CategoryTree;
 use App\Support\Money;
+use App\Support\RuleRow;
 use App\Support\TransactionFilters;
 use Carbon\CarbonImmutable;
 use Illuminate\Database\Eloquent\Builder;
@@ -29,7 +33,7 @@ class TransactionController extends Controller
 
     private const string ALL_MONTHS = 'all';
 
-    public function index(Request $request): Response
+    public function index(Request $request, RuleMatches $ruleMatches): Response
     {
         /** @var User $user */
         $user = $request->user();
@@ -40,7 +44,14 @@ class TransactionController extends Controller
         $accountPublicId = $accountFilter?->public_id;
         $filters = TransactionFilters::fromRequest($request, $user);
 
+        $rule = $user->is_admin ? $this->ruleFilter($request->query('rule')) : null;
+        /** @var array<int, RuleMatch> $matches */
+        $matches = $rule === null ? [] : $ruleMatches->for($rule);
+
         $inScope = fn (Builder $query) => $query
+            ->when($rule !== null, fn (Builder $q) => $matches === []
+                ? $q->whereRaw('false')
+                : $q->whereIn('id', array_keys($matches)))
             ->when($monthStart !== null, fn (Builder $q) => $q->whereBetween(
                 'booked_on',
                 [$monthStart->toDateString(), $monthStart->endOfMonth()->toDateString()],
@@ -75,6 +86,12 @@ class TransactionController extends Controller
                 'category' => $filters->category === null ? '' : (string) $filters->category,
                 'beneficiary' => $filters->beneficiary === null ? '' : (string) $filters->beneficiary,
                 'hidden' => $filters->hidden,
+                'rule' => $rule === null ? '' : (string) $rule->id,
+            ],
+            'rule_filter' => $rule === null ? null : [
+                'rule' => RuleRow::from($rule->load(['category:id,name', 'account:id,name', 'beneficiaryUser:id,name'])),
+                'total' => count($matches),
+                'counts' => collect($matches)->countBy(fn (RuleMatch $match) => $match->status->value)->all(),
             ],
             'accounts' => Account::query()
                 ->visibleTo($user)
@@ -91,7 +108,7 @@ class TransactionController extends Controller
             // Everyone, inactive too: a part may still name an inactive beneficiary. Two-person household, names are not secret.
             'users' => User::query()->orderBy('name')->get(['id', 'name', 'is_active'])
                 ->map(fn (User $u) => ['id' => $u->id, 'name' => $u->name, 'is_active' => $u->is_active])->values(),
-            'transactions' => $this->rows($transactions, $user),
+            'transactions' => $this->rows($transactions, $user, $rule === null ? null : $matches),
             'totals' => ['spending_huf_minor' => $this->spending($user, $inScope, $filters)],
         ]);
     }
@@ -165,11 +182,12 @@ class TransactionController extends Controller
 
     /**
      * @param  LengthAwarePaginator<int, Transaction>  $transactions
+     * @param  array<int, RuleMatch>|null  $matches  set only while the rule filter is on
      * @return LengthAwarePaginator<int, array<string, mixed>>
      */
-    private function rows(LengthAwarePaginator $transactions, User $user): LengthAwarePaginator
+    private function rows(LengthAwarePaginator $transactions, User $user, ?array $matches = null): LengthAwarePaginator
     {
-        return $transactions->through(function (Transaction $tx) use ($user) {
+        return $transactions->through(function (Transaction $tx) use ($user, $matches) {
             $visible = (int) $tx->visible_amount_huf_minor;
             /** @var array<string, mixed> $row */
             $row = [
@@ -194,8 +212,27 @@ class TransactionController extends Controller
                 $row['hideable'] = $tx->account->user_id === $user->id;
             }
 
+            if ($matches !== null && isset($matches[$tx->id])) {
+                $row['rule_match'] = [
+                    'status' => $matches[$tx->id]->status->value,
+                    'other_rule_id' => $matches[$tx->id]->otherRuleId,
+                ];
+            }
+
             return $row;
         });
+    }
+
+    /** The admin's rule filter: digits only, an existing rule, else 404. Empty means no filter. */
+    private function ruleFilter(mixed $value): ?CategorizationRule
+    {
+        if ($value === null || $value === '') {
+            return null;
+        }
+
+        abort_unless(is_string($value) && ctype_digit($value) && strlen($value) <= 18, 404);
+
+        return CategorizationRule::query()->findOrFail((int) $value);
     }
 
     /** @return array<string, mixed> */

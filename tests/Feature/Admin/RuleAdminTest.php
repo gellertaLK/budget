@@ -16,6 +16,7 @@ use App\Models\TransactionPart;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Inertia\Testing\AssertableInertia as Assert;
+use PHPUnit\Framework\Attributes\DataProvider;
 use Tests\TestCase;
 
 class RuleAdminTest extends TestCase
@@ -364,5 +365,72 @@ class RuleAdminTest extends TestCase
             ->where('rule.amount_min', '1234,5')
             ->where('rule.amount_max', '5000')
             ->has('categories')->has('accounts')->has('users'));
+    }
+
+    public function test_edit_passes_sanitised_back(): void
+    {
+        $admin = $this->admin();
+        $rule = CategorizationRule::factory()->create();
+
+        $this->actingAs($admin)->get(route('admin.rules.edit', [$rule, 'back' => '/transactions?rule=3&month=all']))
+            ->assertInertia(fn (Assert $page) => $page->where('back', '/transactions?rule=3&month=all'));
+        $this->actingAs($admin)->get(route('admin.rules.edit', [$rule, 'back' => '//evil.example']))
+            ->assertInertia(fn (Assert $page) => $page->where('back', null));
+        $this->actingAs($admin)->get(route('admin.rules.edit', $rule))
+            ->assertInertia(fn (Assert $page) => $page->where('back', null));
+    }
+
+    public function test_update_redirects_to_back(): void
+    {
+        $admin = $this->admin();
+        $category = $this->expense();
+        $rule = CategorizationRule::factory()->create(['category_id' => $category->id]);
+
+        $this->actingAs($admin)
+            ->put(route('admin.rules.update', $rule), $this->payload($category, ['back' => '/transactions?rule=3&month=all']))
+            ->assertSessionHasNoErrors()
+            ->assertRedirect('/transactions?rule=3&month=all');
+        $this->actingAs($admin)
+            ->put(route('admin.rules.update', $rule), $this->payload($category, ['back' => '/transactions']))
+            ->assertRedirect('/transactions');
+    }
+
+    /** @return array<string, array{string}> */
+    public static function unsafeBacks(): array
+    {
+        return [
+            'protocol relative' => ['//evil.example'],
+            'absolute url' => ['https://evil.example/transactions'],
+            'longer path' => ['/transactionsX'],
+            'other page' => ['/admin/rules'],
+            'backslash' => ['/transactions\\evil'],
+        ];
+    }
+
+    #[DataProvider('unsafeBacks')]
+    public function test_update_ignores_unsafe_back(string $back): void
+    {
+        $admin = $this->admin();
+        $category = $this->expense();
+        $rule = CategorizationRule::factory()->create(['category_id' => $category->id]);
+
+        $this->actingAs($admin)
+            ->put(route('admin.rules.update', $rule), $this->payload($category, ['back' => $back]))
+            ->assertRedirect(route('admin.rules.index'));
+    }
+
+    public function test_rules_index_rows_unchanged(): void
+    {
+        $admin = $this->admin();
+        CategorizationRule::factory()->create();
+
+        $this->actingAs($admin)->get(route('admin.rules.index'))->assertInertia(function (Assert $page) {
+            $keys = array_keys($page->toArray()['props']['rules'][0]);
+            sort($keys);
+            $expected = ['id', 'field', 'operator', 'pattern', 'account_name', 'direction', 'amount_min_huf_minor',
+                'amount_max_huf_minor', 'category_name', 'beneficiary', 'beneficiary_user_name', 'hides'];
+            sort($expected);
+            $this->assertSame($expected, $keys);
+        });
     }
 }

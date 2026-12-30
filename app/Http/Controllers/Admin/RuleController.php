@@ -13,6 +13,7 @@ use App\Models\CategorizationRule;
 use App\Models\Transaction;
 use App\Models\User;
 use App\Support\CategoryTree;
+use App\Support\RuleRow;
 use App\Support\SortOrder;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -30,20 +31,7 @@ class RuleController extends Controller
             ->orderBy('sort')->orderBy('id')->get();
 
         return Inertia::render('admin/rules/index', [
-            'rules' => $rules->map(fn (CategorizationRule $rule) => [
-                'id' => $rule->id,
-                'field' => $rule->field->value,
-                'operator' => $rule->operator->value,
-                'pattern' => $rule->pattern,
-                'account_name' => $rule->account?->name,
-                'direction' => $rule->direction?->value,
-                'amount_min_huf_minor' => $rule->amount_min_huf_minor,
-                'amount_max_huf_minor' => $rule->amount_max_huf_minor,
-                'category_name' => $rule->category->name,
-                'beneficiary' => $rule->beneficiary?->value,
-                'beneficiary_user_name' => $rule->beneficiaryUser?->name,
-                'hides' => $rule->hides,
-            ])->all(),
+            'rules' => $rules->map(fn (CategorizationRule $rule) => RuleRow::from($rule))->all(),
         ]);
     }
 
@@ -66,7 +54,7 @@ class RuleController extends Controller
         return $this->saved($categorizer);
     }
 
-    public function edit(CategorizationRule $rule): Response
+    public function edit(Request $request, CategorizationRule $rule): Response
     {
         return Inertia::render('admin/rules/form', [
             'rule' => [
@@ -84,6 +72,7 @@ class RuleController extends Controller
                 'hides' => $rule->hides,
             ],
             'prefill' => null,
+            'back' => self::safeBack($request->query('back')),
             ...$this->formOptions(),
         ]);
     }
@@ -92,7 +81,7 @@ class RuleController extends Controller
     {
         $rule->update($request->ruleAttributes());
 
-        return $this->saved($categorizer);
+        return $this->saved($categorizer, self::safeBack($request->input('back')));
     }
 
     public function destroy(CategorizationRule $rule, Categorizer $categorizer): RedirectResponse
@@ -115,13 +104,23 @@ class RuleController extends Controller
         return back();
     }
 
-    private function saved(Categorizer $categorizer): RedirectResponse
+    private function saved(Categorizer $categorizer, ?string $back = null): RedirectResponse
     {
         $count = $categorizer->run();
 
         Inertia::flash('toast', ['type' => 'success', 'message' => "Szabály mentve, {$count} tétel besorolva."]);
 
-        return to_route('admin.rules.index');
+        return $back === null ? to_route('admin.rules.index') : redirect($back);
+    }
+
+    /** Only an in-app transactions list URL: no other page, host or protocol-relative address. */
+    private static function safeBack(mixed $value): ?string
+    {
+        if (! is_string($value) || str_contains($value, '\\') || str_starts_with($value, '//')) {
+            return null;
+        }
+
+        return preg_match('#^/transactions(\?|$)#D', $value) === 1 ? $value : null;
     }
 
     /**
