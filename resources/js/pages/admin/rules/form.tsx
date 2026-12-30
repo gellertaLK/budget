@@ -51,6 +51,7 @@ type Props = {
     categories: (CategoryOption & { children: CategoryOption[] })[];
     accounts: { id: number; name: string }[];
     users: { id: number; name: string }[];
+    back?: string | null;
 };
 
 /** Select values cannot be empty, so "no choice" gets a word of its own. */
@@ -81,6 +82,7 @@ export default function RuleForm({
     categories,
     accounts,
     users,
+    back = null,
 }: Props) {
     const start = rule ?? prefill;
 
@@ -117,6 +119,8 @@ export default function RuleForm({
 
             return {
                 ...data,
+                // Only an update returns to where the editor was opened from.
+                ...(rule && back ? { back } : {}),
                 account_id: data.account_id === NONE ? null : data.account_id,
                 direction: data.direction === NONE ? null : data.direction,
                 beneficiary:
@@ -376,7 +380,7 @@ export default function RuleForm({
                         Mentés
                     </Button>
                     <Button variant="outline" asChild>
-                        <Link href={index()}>Mégse</Link>
+                        <Link href={back ?? index()}>Mégse</Link>
                     </Button>
                     {rule && (
                         <Button

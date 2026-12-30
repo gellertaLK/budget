@@ -1,81 +1,20 @@
 import { Head, Link, router } from '@inertiajs/react';
-import { ArrowDown, ArrowUp, Pencil } from 'lucide-react';
+import { ArrowDown, ArrowUp, Eye, Pencil } from 'lucide-react';
 import Heading from '@/components/heading';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
-import { formatHuf } from '@/lib/money';
+import {
+    beneficiaryLabel,
+    ruleConditions,
+    ruleSentence,
+} from '@/lib/rule-text';
+import type { Rule } from '@/lib/rule-text';
 import { create, edit, move } from '@/routes/admin/rules';
-
-type Rule = {
-    id: number;
-    field: 'counterparty' | 'description' | 'any';
-    operator: 'contains' | 'equals' | 'empty';
-    pattern: string;
-    account_name: string | null;
-    direction: 'debit' | 'credit' | null;
-    amount_min_huf_minor: number | null;
-    amount_max_huf_minor: number | null;
-    category_name: string;
-    beneficiary: 'shared' | 'payer' | 'user' | null;
-    beneficiary_user_name: string | null;
-    hides: boolean;
-};
+import { index as transactionsIndex } from '@/routes/transactions';
 
 type Props = {
     rules: Rule[];
 };
-
-const FIELD_LABEL: Record<Rule['field'], string> = {
-    counterparty: 'a partner',
-    description: 'a közlemény',
-    any: 'bármelyik szöveg',
-};
-
-const OPERATOR_LABEL: Record<Rule['operator'], string> = {
-    contains: 'tartalmazza',
-    equals: 'pontosan',
-    empty: 'üres',
-};
-
-const EMPTY_FIELD_LABEL: Record<Rule['field'], string> = {
-    counterparty: 'a partner',
-    description: 'a közlemény',
-    any: 'a partner és a közlemény is',
-};
-
-const DIRECTION_LABEL = { debit: 'kiadás', credit: 'bevétel' } as const;
-
-function beneficiaryLabel(rule: Rule): string | null {
-    switch (rule.beneficiary) {
-        case 'shared':
-            return 'közös';
-        case 'payer':
-            return 'aki fizette';
-        case 'user':
-            return rule.beneficiary_user_name;
-        default:
-            return null;
-    }
-}
-
-function conditions(rule: Rule): string[] {
-    const parts: string[] = [];
-
-    if (rule.account_name) {
-        parts.push(`számla: ${rule.account_name}`);
-    }
-    if (rule.direction) {
-        parts.push(DIRECTION_LABEL[rule.direction]);
-    }
-    if (rule.amount_min_huf_minor !== null) {
-        parts.push(`min. ${formatHuf(rule.amount_min_huf_minor)}`);
-    }
-    if (rule.amount_max_huf_minor !== null) {
-        parts.push(`max. ${formatHuf(rule.amount_max_huf_minor)}`);
-    }
-
-    return parts;
-}
 
 export default function RulesIndex({ rules }: Props) {
     function reorder(id: number, direction: 'up' | 'down') {
@@ -106,7 +45,7 @@ export default function RulesIndex({ rules }: Props) {
                 <ul className="max-w-2xl space-y-2">
                     {rules.map((rule, index) => {
                         const beneficiary = beneficiaryLabel(rule);
-                        const extra = conditions(rule);
+                        const extra = ruleConditions(rule);
 
                         return (
                             <li
@@ -115,10 +54,8 @@ export default function RulesIndex({ rules }: Props) {
                             >
                                 <div className="min-w-0 flex-1">
                                     <p className="font-medium break-words">
-                                        {rule.operator === 'empty'
-                                            ? `Ha ${EMPTY_FIELD_LABEL[rule.field]} üres`
-                                            : `Ha ${FIELD_LABEL[rule.field]} ${OPERATOR_LABEL[rule.operator]}: „${rule.pattern}”`}{' '}
-                                        → {rule.category_name}
+                                        {ruleSentence(rule)} →{' '}
+                                        {rule.category_name}
                                         {beneficiary && `, ${beneficiary}`}
                                     </p>
                                     {(extra.length > 0 || rule.hides) && (
@@ -156,6 +93,23 @@ export default function RulesIndex({ rules }: Props) {
                                     onClick={() => reorder(rule.id, 'down')}
                                 >
                                     <ArrowDown />
+                                </Button>
+                                <Button
+                                    variant="outline"
+                                    size="icon"
+                                    aria-label="Találatok"
+                                    asChild
+                                >
+                                    <Link
+                                        href={transactionsIndex({
+                                            query: {
+                                                rule: rule.id,
+                                                month: 'all',
+                                            },
+                                        })}
+                                    >
+                                        <Eye />
+                                    </Link>
                                 </Button>
                                 <Button
                                     variant="outline"

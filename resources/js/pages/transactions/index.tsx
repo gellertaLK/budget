@@ -11,7 +11,11 @@ import { Button } from '@/components/ui/button';
 import { formatDate } from '@/lib/format-date';
 import { formatHuf, formatMoney } from '@/lib/money';
 import { beneficiaryName, type UserOption } from '@/lib/parts';
+import { buildListQuery } from '@/lib/rule-query';
+import { RULE_MATCH_LABEL, ruleBreakdown, ruleSentence } from '@/lib/rule-text';
+import type { Rule, RuleMatchStatus } from '@/lib/rule-text';
 import { cn } from '@/lib/utils';
+import { edit } from '@/routes/admin/rules';
 import { hide, index } from '@/routes/transactions';
 
 type AccountOption = { public_id: string; name: string; owner_name: string };
@@ -21,6 +25,14 @@ type Row = EditorRow & {
     currency: string;
     // Only the admin gets this one (`hideable` comes with EditorRow).
     is_hidden?: boolean;
+    // Only with the rule filter on, for the admin.
+    rule_match?: { status: RuleMatchStatus; other_rule_id: number | null };
+};
+
+type RuleFilter = {
+    rule: Rule;
+    total: number;
+    counts: Partial<Record<RuleMatchStatus, number>>;
 };
 
 type Page = {
@@ -31,13 +43,19 @@ type Page = {
     last_page: number;
 };
 
-type Filters = { category: string; beneficiary: string; hidden: boolean };
+type Filters = {
+    category: string;
+    beneficiary: string;
+    hidden: boolean;
+    rule?: string;
+};
 
 type Props = {
     month: string;
     months: string[];
     account: string | null;
     filters: Filters;
+    rule_filter?: RuleFilter | null;
     accounts: AccountOption[];
     categories: CategoryOption[];
     users: UserOption[];
@@ -70,6 +88,8 @@ function TransactionItem({
     const title = row.counterparty_name || row.description || '-';
     const hidden = row.is_hidden === true;
 
+    const match = row.rule_match;
+
     return (
         <li
             className={cn(
@@ -77,72 +97,105 @@ function TransactionItem({
                 hidden && 'opacity-50',
             )}
         >
-            <button
-                type="button"
-                className="flex min-h-11 min-w-0 flex-1 items-start gap-3 text-left"
-                onClick={onOpen}
-            >
-                <div className="min-w-0 flex-1">
-                    <div className="truncate font-medium">{title}</div>
-                    <div className="text-xs text-muted-foreground">
-                        {formatDate(row.booked_on)} · {row.account_name}
-                    </div>
-                    <div className="mt-1 space-y-0.5 text-xs">
-                        {row.parts.map((part, index) => {
-                            const who = beneficiaryName(
-                                part.beneficiary_user_id,
-                                users,
-                            );
-
-                            return (
-                                <div
-                                    key={index}
-                                    className="flex flex-wrap items-center gap-1"
-                                >
-                                    <span
-                                        className={
-                                            part.category_name
-                                                ? ''
-                                                : 'text-muted-foreground'
-                                        }
-                                    >
-                                        {part.category_name ?? 'Besorolatlan'}
-                                    </span>
-                                    {part.auto && (
-                                        <Badge variant="outline">auto</Badge>
-                                    )}
-                                    {who && (
-                                        <span className="text-muted-foreground">
-                                            · {who}
-                                        </span>
-                                    )}
-                                    {row.parts.length > 1 && (
-                                        <span className="text-muted-foreground tabular-nums">
-                                            · {formatHuf(part.amount_huf_minor)}
-                                        </span>
-                                    )}
-                                </div>
-                            );
-                        })}
-                        {hidden && <Badge variant="secondary">Rejtett</Badge>}
-                    </div>
-                </div>
-                <div className="shrink-0 text-right">
-                    <div
-                        className={cn(
-                            'font-medium tabular-nums',
-                            row.amount_huf_minor > 0 && 'text-green-600',
-                        )}
-                    >
-                        {formatHuf(row.amount_huf_minor)}
-                    </div>
-                    {row.currency !== 'HUF' && (
-                        <div className="text-xs text-muted-foreground tabular-nums">
-                            {formatMoney(row.amount_minor, row.currency)}
+            <div className="min-w-0 flex-1">
+                <button
+                    type="button"
+                    className="flex min-h-11 w-full min-w-0 items-start gap-3 text-left"
+                    onClick={onOpen}
+                >
+                    <div className="min-w-0 flex-1">
+                        <div className="truncate font-medium">{title}</div>
+                        <div className="text-xs text-muted-foreground">
+                            {formatDate(row.booked_on)} · {row.account_name}
                         </div>
-                    )}
-                </div>
-            </button>
+                        <div className="mt-1 space-y-0.5 text-xs">
+                            {row.parts.map((part, index) => {
+                                const who = beneficiaryName(
+                                    part.beneficiary_user_id,
+                                    users,
+                                );
+
+                                return (
+                                    <div
+                                        key={index}
+                                        className="flex flex-wrap items-center gap-1"
+                                    >
+                                        <span
+                                            className={
+                                                part.category_name
+                                                    ? ''
+                                                    : 'text-muted-foreground'
+                                            }
+                                        >
+                                            {part.category_name ??
+                                                'Besorolatlan'}
+                                        </span>
+                                        {part.auto && (
+                                            <Badge variant="outline">
+                                                auto
+                                            </Badge>
+                                        )}
+                                        {who && (
+                                            <span className="text-muted-foreground">
+                                                · {who}
+                                            </span>
+                                        )}
+                                        {row.parts.length > 1 && (
+                                            <span className="text-muted-foreground tabular-nums">
+                                                ·{' '}
+                                                {formatHuf(
+                                                    part.amount_huf_minor,
+                                                )}
+                                            </span>
+                                        )}
+                                    </div>
+                                );
+                            })}
+                            {hidden && (
+                                <Badge variant="secondary">Rejtett</Badge>
+                            )}
+                        </div>
+                    </div>
+                    <div className="shrink-0 text-right">
+                        <div
+                            className={cn(
+                                'font-medium tabular-nums',
+                                row.amount_huf_minor > 0 && 'text-green-600',
+                            )}
+                        >
+                            {formatHuf(row.amount_huf_minor)}
+                        </div>
+                        {row.currency !== 'HUF' && (
+                            <div className="text-xs text-muted-foreground tabular-nums">
+                                {formatMoney(row.amount_minor, row.currency)}
+                            </div>
+                        )}
+                    </div>
+                </button>
+                {match && (
+                    <div className="pt-1">
+                        {match.status === 'other_rule' &&
+                        match.other_rule_id !== null ? (
+                            <Link
+                                href={index({
+                                    query: {
+                                        rule: match.other_rule_id,
+                                        month: 'all',
+                                    },
+                                })}
+                            >
+                                <Badge variant="outline">
+                                    {RULE_MATCH_LABEL[match.status]}
+                                </Badge>
+                            </Link>
+                        ) : (
+                            <Badge variant="outline">
+                                {RULE_MATCH_LABEL[match.status]}
+                            </Badge>
+                        )}
+                    </div>
+                )}
+            </div>
             {row.hideable && (
                 <Button
                     type="button"
@@ -171,13 +224,15 @@ export default function Transactions({
     months,
     account,
     filters,
+    rule_filter: ruleFilter = null,
     accounts,
     categories,
     users,
     transactions,
     totals,
 }: Props) {
-    const isAdmin = usePage().props.auth.user.is_admin;
+    const page = usePage();
+    const isAdmin = page.props.auth.user.is_admin;
     const [openId, setOpenId] = useState<string | null>(null);
     // Looked up in the current page data, so a saved row reopens with what the server stored.
     const openRow =
@@ -194,6 +249,7 @@ export default function Transactions({
             category: string;
             beneficiary: string;
             hidden: boolean;
+            rule: string;
         }>,
     ) => {
         const values = {
@@ -202,27 +258,11 @@ export default function Transactions({
             category: filters.category,
             beneficiary: filters.beneficiary,
             hidden: filters.hidden,
+            rule: filters.rule ?? '',
             ...next,
         };
-        const query: Record<string, string> = { month: values.month };
 
-        if (values.account) {
-            query.account = values.account;
-        }
-
-        if (values.category) {
-            query.category = values.category;
-        }
-
-        if (values.beneficiary) {
-            query.beneficiary = values.beneficiary;
-        }
-
-        if (isAdmin && values.hidden) {
-            query.hidden = '1';
-        }
-
-        router.get(index().url, query);
+        router.get(index().url, buildListQuery(values, isAdmin));
     };
 
     return (
@@ -231,6 +271,46 @@ export default function Transactions({
             <div className="mx-auto w-full max-w-3xl min-w-0">
                 <div className="space-y-4 p-4">
                     <Heading title="Tételek" />
+                    {ruleFilter && (
+                        <div className="space-y-3 rounded-lg border p-3 text-sm">
+                            <div className="space-y-1">
+                                <p className="font-medium break-words">
+                                    Szabály: {ruleSentence(ruleFilter.rule)} →{' '}
+                                    {ruleFilter.rule.category_name}
+                                </p>
+                                <p className="text-muted-foreground">
+                                    Összesen {ruleFilter.total} tétel illik rá
+                                    {Object.keys(ruleFilter.counts).some(
+                                        (status) => status !== 'this_rule',
+                                    ) &&
+                                        ` · ${ruleBreakdown(ruleFilter.counts)}`}
+                                </p>
+                            </div>
+                            <div className="flex flex-wrap gap-2">
+                                <Button
+                                    variant="outline"
+                                    className="h-11 sm:h-10"
+                                    asChild
+                                >
+                                    <Link
+                                        href={edit(ruleFilter.rule.id, {
+                                            query: { back: page.url },
+                                        })}
+                                    >
+                                        Szabály szerkesztése
+                                    </Link>
+                                </Button>
+                                <Button
+                                    type="button"
+                                    variant="outline"
+                                    className="h-11 sm:h-10"
+                                    onClick={() => go({ rule: '' })}
+                                >
+                                    Szűrő törlése
+                                </Button>
+                            </div>
+                        </div>
+                    )}
                     <div className="flex flex-col gap-2 sm:flex-row">
                         <select
                             aria-label="Hónap"
