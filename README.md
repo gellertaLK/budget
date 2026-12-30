@@ -120,7 +120,7 @@ A bankadatokat az Enable Banking szolgáltatja (PSD2). A beállítás egyszeri, 
 4. **Sorrend:** a kulcsfájlnak már léteznie kell a szerveren, mielőtt ez a compose-változás élesedik, mert a csatolás szándékosan hangos hibával leáll, ha a fájl hiányzik.
 5. **Számlák bekötése:** a Control Panelben az „Activate by linking accounts” lépéssel mind az öt számlát be kell kötni. Mindkét házastárs a saját bankjába lép be a saját telefonján (a feleség az OTP-ba és a saját Revolutjába).
 6. **Megújítás:** a bank hozzáférése 90–180 naponként lejár. Ilyenkor az alkalmazás „Bankok” oldalán újra be kell kötni a kapcsolatot.
-7. **Szinkron figyelése:** naponta kétszer fut, 06:00-kor és 18:00-kor. A futás kimenete (az összegző `N kapcsolat, M új tétel, K hiba` sor és a hibakódok) a scheduler konténer naplójába kerül: `docker compose -f deploy/budget/compose.yml logs --since 24h scheduler`. A `journalctl -u budget-update` csak a telepítések naplója, a szinkroné nem. Kézi futtatás: `docker compose -f deploy/budget/compose.yml exec scheduler php artisan budget:sync`.
+7. **Szinkron figyelése:** naponta kétszer fut, 06:00-kor és 18:00-kor. A futás kimenete (az összegző `N kapcsolat, M új tétel, K hiba` sor és a hibakódok) a scheduler konténer naplójába kerül: `docker compose -f deploy/budget/compose.yml logs --since 24h scheduler`. A futás végén mindenki kap egy push értesítést („12 új tétel szinkronizálásra került”), akinek látható új tétel érkezett; a kimenet utolsó sora (`N értesítés az új tételekről`) ezt számolja. Kikapcsolni a Beállítások → Értesítések oldalon lehet, fiókonként. A `journalctl -u budget-update` csak a telepítések naplója, a szinkroné nem. Kézi futtatás: `docker compose -f deploy/budget/compose.yml exec scheduler php artisan budget:sync`.
 8. **PSD2-korlát:** számlánként naponta legfeljebb 4 felügyelet nélküli lekérés engedélyezett. A napi két futás ez alatt marad.
 
 ## Besorolás
@@ -135,6 +135,8 @@ Minden bankszinkron után az automatika ebben a sorrendben fut:
 Az automatika csak az egyrészes, besorolatlan vagy automatikusan besorolt tételekhez nyúl. A kézzel besorolt és a megosztott tételeket, valamint az átvezetések két oldalát sosem írja felül.
 
 Újrafuttatás: `php artisan budget:categorize` (élesben a `scheduler` vagy az `app` konténerben, mint a fenti parancsok: `docker compose -f deploy/budget/compose.yml exec scheduler php artisan budget:categorize`).
+
+A szabály „üres” egyezése a szöveg nélküli tételekre illik (például a partner és a közlemény nélküli hiteltörlesztés); összegsávval és iránnyal együtt érdemes használni.
 
 Az „Elrejtés” szabály csak az admin saját számláin hat, a családtag számláin soha. A szabály törlése nem teszi újra láthatóvá azt, amit már elrejtett.
 
