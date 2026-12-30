@@ -15,9 +15,25 @@ class NotificationController extends Controller
     /**
      * Show the push notification settings page.
      */
-    public function edit(): Response
+    public function edit(Request $request): Response
     {
-        return Inertia::render('settings/notifications');
+        return Inertia::render('settings/notifications', [
+            'notifyNewTransactions' => $request->user()->notify_new_transactions,
+        ]);
+    }
+
+    /**
+     * Switch the "new items" push on or off for the whole account.
+     */
+    public function update(Request $request): RedirectResponse
+    {
+        $validated = $request->validate(['notify_new_transactions' => ['required', 'boolean']]);
+
+        $request->user()->update(['notify_new_transactions' => $validated['notify_new_transactions']]);
+
+        Inertia::flash('toast', ['type' => 'success', 'message' => 'Mentve.']);
+
+        return back();
     }
 
     /**

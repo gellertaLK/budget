@@ -10,6 +10,7 @@ use App\Models\BankConnection;
 use App\Models\CategorizationRule;
 use App\Models\Category;
 use App\Models\User;
+use App\Notifications\NewTransactionsSynced;
 use App\Rates\ExchangeRates;
 use Carbon\CarbonImmutable;
 use Illuminate\Console\Scheduling\Schedule;
@@ -18,6 +19,8 @@ use Illuminate\Http\Client\Request;
 use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Log;
+use Illuminate\Support\Facades\Notification;
+use NotificationChannels\WebPush\WebPushChannel;
 use RuntimeException;
 use Tests\Concerns\FakesEnableBanking;
 use Tests\TestCase;
@@ -78,6 +81,17 @@ class BankSyncTest extends TestCase
         ]);
 
         return [$connection, $acct];
+    }
+
+    private function connectionFor(User $owner, string $uid): Account
+    {
+        $connection = BankConnection::factory()->create(['user_id' => $owner->id]);
+
+        return Account::factory()->create([
+            'user_id' => $owner->id,
+            'bank_connection_id' => $connection->id,
+            'provider_uid' => $uid,
+        ]);
     }
 
     private function dateFromOf(string $uid): ?string
@@ -431,5 +445,97 @@ class BankSyncTest extends TestCase
         $this->assertSame(60, $event->expiresAt);
         $this->assertSame('/proc/1/fd/1', $event->output);
         $this->assertTrue($event->shouldAppendOutput);
+    }
+
+    public function test_sync_pushes_each_user_the_count_they_can_see(): void
+    {
+        Notification::fake();
+        $admin = User::factory()->admin()->create();
+        $member = User::factory()->create();
+        $this->connectionFor($admin, 'uid-a');
+        $this->connectionFor($member, 'uid-m');
+        $this->fakeTransactions([
+            'uid-a' => Http::response(['transactions' => [$this->raw('a1', '2027-01-05')]]),
+            'uid-m' => Http::response(['transactions' => [$this->raw('m1', '2027-01-05'), $this->raw('m2', '2027-01-06')]]),
+        ]);
+
+        $this->artisan('budget:sync')->assertSuccessful();
+
+        Notification::assertSentToTimes($admin, NewTransactionsSynced::class, 1);
+        Notification::assertSentTo($admin, NewTransactionsSynced::class, fn ($n): bool => $n->count === 3);
+        Notification::assertSentToTimes($member, NewTransactionsSynced::class, 1);
+        Notification::assertSentTo($member, NewTransactionsSynced::class, fn ($n): bool => $n->count === 2);
+    }
+
+    public function test_no_push_when_nothing_new_arrived(): void
+    {
+        Notification::fake();
+        $admin = User::factory()->admin()->create();
+        $this->connectionFor($admin, 'uid-a');
+        $item = ['transactions' => [$this->raw('a1', '2027-01-05')]];
+        $this->fakeTransactions(['uid-a' => Http::sequence()
+            ->push(['transactions' => []])
+            ->push($item)
+            ->push($item)]);
+
+        $this->artisan('budget:sync')->assertSuccessful();
+        Notification::assertNothingSent();
+
+        $this->artisan('budget:sync')->assertSuccessful();
+        $this->artisan('budget:sync')->assertSuccessful();
+
+        Notification::assertSentToTimes($admin, NewTransactionsSynced::class, 1);
+    }
+
+    public function test_users_who_turned_it_off_or_are_inactive_get_no_push(): void
+    {
+        Notification::fake();
+        $admin = User::factory()->admin()->create();
+        $off = User::factory()->create(['notify_new_transactions' => false]);
+        $inactive = User::factory()->inactive()->create();
+        $this->connectionFor($admin, 'uid-a');
+        $this->connectionFor($off, 'uid-o');
+        $this->connectionFor($inactive, 'uid-i');
+        $this->fakeTransactions([
+            'uid-a' => Http::response(['transactions' => [$this->raw('a1', '2027-01-05')]]),
+            'uid-o' => Http::response(['transactions' => [$this->raw('o1', '2027-01-05')]]),
+            'uid-i' => Http::response(['transactions' => [$this->raw('i1', '2027-01-05')]]),
+        ]);
+
+        $this->artisan('budget:sync')->assertSuccessful();
+
+        Notification::assertSentTo($admin, NewTransactionsSynced::class);
+        Notification::assertNotSentTo($off, NewTransactionsSynced::class);
+        Notification::assertNotSentTo($inactive, NewTransactionsSynced::class);
+    }
+
+    public function test_a_failing_push_is_logged_and_the_sync_still_succeeds(): void
+    {
+        Log::spy();
+        $this->app->bind(WebPushChannel::class, fn () => new class
+        {
+            public function send(): void
+            {
+                throw new RuntimeException('push down');
+            }
+        });
+        $admin = User::factory()->admin()->create();
+        $this->connectionFor($admin, 'uid-a');
+        $this->fakeTransactions(['uid-a' => Http::response(['transactions' => [$this->raw('a1', '2027-01-05')]])]);
+
+        $this->artisan('budget:sync')->assertSuccessful();
+
+        Log::shouldHaveReceived('warning')
+            ->with('New transactions notification failed.', ['user_id' => $admin->id, 'error' => 'RuntimeException'])
+            ->once();
+    }
+
+    public function test_new_items_push_text_and_link(): void
+    {
+        $message = (new NewTransactionsSynced(12))->toWebPush(User::factory()->create(), new NewTransactionsSynced(12))->toArray();
+
+        $this->assertSame('12 új tétel szinkronizálásra került', $message['body']);
+        $this->assertSame('Budget', $message['title']);
+        $this->assertSame('/transactions?month=all', $message['data']['url']);
     }
 }

@@ -2,10 +2,12 @@ import { Head, router, usePage } from '@inertiajs/react';
 import { useEffect, useState } from 'react';
 import Heading from '@/components/heading';
 import { Button } from '@/components/ui/button';
+import { Checkbox } from '@/components/ui/checkbox';
+import { Label } from '@/components/ui/label';
 import { currentPushEnv, pushSupport, urlBase64ToUint8Array } from '@/lib/push';
 import type { PushSupport } from '@/lib/push';
 import { pushTest } from '@/routes';
-import { edit } from '@/routes/notifications';
+import { edit, update } from '@/routes/notifications';
 import { destroy, store } from '@/routes/push-subscriptions';
 
 async function currentSubscription(): Promise<PushSubscription | null> {
@@ -16,8 +18,10 @@ async function currentSubscription(): Promise<PushSubscription | null> {
 }
 
 export default function Notifications() {
-    const { vapidPublicKey } = usePage<{ vapidPublicKey: string | null }>()
-        .props;
+    const { vapidPublicKey, notifyNewTransactions } = usePage<{
+        vapidPublicKey: string | null;
+        notifyNewTransactions: boolean;
+    }>().props;
     const [support, setSupport] = useState<PushSupport | null>(null);
     const [subscribed, setSubscribed] = useState(false);
     const [busy, setBusy] = useState(false);
@@ -185,6 +189,33 @@ export default function Notifications() {
                 )}
 
                 {error && <p className="text-sm text-destructive">{error}</p>}
+
+                <div className="flex items-start gap-3">
+                    <Checkbox
+                        id="notify-new-transactions"
+                        className="mt-0.5 size-6"
+                        checked={notifyNewTransactions}
+                        onCheckedChange={(checked) =>
+                            router.patch(
+                                update(),
+                                { notify_new_transactions: checked === true },
+                                { preserveScroll: true },
+                            )
+                        }
+                    />
+                    <div className="space-y-1">
+                        <Label
+                            htmlFor="notify-new-transactions"
+                            className="text-base"
+                        >
+                            Szólj, ha új tételek érkeztek
+                        </Label>
+                        <p className="text-sm text-muted-foreground">
+                            A napi lekérések után, ha van új tételed. A fiókodra
+                            vonatkozik, minden eszközödön.
+                        </p>
+                    </div>
+                </div>
             </div>
         </>
     );

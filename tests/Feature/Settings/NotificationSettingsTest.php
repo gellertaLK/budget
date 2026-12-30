@@ -68,4 +68,33 @@ class NotificationSettingsTest extends TestCase
                 ->where('vapidPublicKey', 'PUB'),
             );
     }
+
+    public function test_settings_page_carries_the_new_items_switch(): void
+    {
+        $user = User::factory()->create();
+
+        $this->actingAs($user)->get(route('notifications.edit'))
+            ->assertInertia(fn (Assert $page) => $page
+                ->component('settings/notifications')
+                ->where('notifyNewTransactions', true));
+    }
+
+    public function test_user_turns_the_new_items_push_off_and_on(): void
+    {
+        [$me, $other] = User::factory()->count(2)->create();
+
+        $this->actingAs($me)->from(route('notifications.edit'))
+            ->patch(route('notifications.update'), ['notify_new_transactions' => false])
+            ->assertRedirect(route('notifications.edit'));
+        $this->assertFalse($me->refresh()->notify_new_transactions);
+        $this->assertTrue($other->refresh()->notify_new_transactions);
+
+        $this->actingAs($me)->patch(route('notifications.update'), ['notify_new_transactions' => true])->assertRedirect();
+        $this->assertTrue($me->refresh()->notify_new_transactions);
+
+        $this->actingAs($me)->from(route('notifications.edit'))
+            ->patch(route('notifications.update'), ['notify_new_transactions' => 'nope'])
+            ->assertSessionHasErrors('notify_new_transactions');
+        $this->assertTrue($me->refresh()->notify_new_transactions);
+    }
 }

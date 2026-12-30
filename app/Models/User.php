@@ -19,16 +19,20 @@ use NotificationChannels\WebPush\HasPushSubscriptions;
  * @property string $password
  * @property bool $is_admin
  * @property bool $is_active
+ * @property bool $notify_new_transactions
  * @property string|null $remember_token
  * @property Carbon|null $created_at
  * @property Carbon|null $updated_at
  */
-#[Fillable(['name', 'username', 'password', 'is_admin', 'is_active'])]
+#[Fillable(['name', 'username', 'password', 'is_admin', 'is_active', 'notify_new_transactions'])]
 #[Hidden(['password', 'remember_token'])]
 class User extends Authenticatable
 {
     /** @use HasFactory<UserFactory> */
     use HasFactory, HasPushSubscriptions, Notifiable;
+
+    /** @var array<string, mixed> mirrors the column default, so a freshly created model reads it too */
+    protected $attributes = ['notify_new_transactions' => true];
 
     /**
      * Usernames are always stored trimmed and lowercase.
@@ -51,6 +55,7 @@ class User extends Authenticatable
             'password' => 'hashed',
             'is_admin' => 'boolean',
             'is_active' => 'boolean',
+            'notify_new_transactions' => 'boolean',
         ];
     }
 }

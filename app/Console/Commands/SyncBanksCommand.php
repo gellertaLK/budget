@@ -3,10 +3,12 @@
 namespace App\Console\Commands;
 
 use App\Banking\BankSync;
+use App\Banking\NewTransactionsNotifier;
 use App\Banking\TransferDetector;
 use App\Categorization\Categorizer;
 use App\Enums\ConnectionStatus;
 use App\Models\BankConnection;
+use App\Models\Transaction;
 use Carbon\CarbonImmutable;
 use Illuminate\Console\Attributes\Description;
 use Illuminate\Console\Attributes\Signature;
@@ -16,8 +18,11 @@ use Illuminate\Console\Command;
 #[Description('Fetch the booked transactions of the active bank connections')]
 class SyncBanksCommand extends Command
 {
-    public function handle(BankSync $sync, TransferDetector $transfers, Categorizer $categorizer): int
+    public function handle(BankSync $sync, TransferDetector $transfers, Categorizer $categorizer, NewTransactionsNotifier $notifier): int
     {
+        // Only the sync inserts transactions, so ids above this are the new ones (imported_at has whole-second precision).
+        $afterId = (int) Transaction::query()->max('id');
+
         $query = BankConnection::query()->orderBy('id');
         $id = $this->option('connection');
 
@@ -54,6 +59,9 @@ class SyncBanksCommand extends Command
 
         $categorized = $categorizer->run();
         $this->info("{$categorized} tétel besorolva");
+
+        $notified = $notifier->notify($afterId);
+        $this->info("{$notified} értesítés az új tételekről");
 
         return self::SUCCESS;
     }

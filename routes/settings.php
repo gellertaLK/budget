@@ -14,6 +14,7 @@ Route::middleware(['auth'])->group(function () {
         ->name('user-password.update');
 
     Route::get('settings/notifications', [NotificationController::class, 'edit'])->name('notifications.edit');
+    Route::patch('settings/notifications', [NotificationController::class, 'update'])->name('notifications.update');
     Route::post('settings/notifications/subscription', [NotificationController::class, 'subscribe'])->name('push-subscriptions.store');
     Route::delete('settings/notifications/subscription', [NotificationController::class, 'unsubscribe'])->name('push-subscriptions.destroy');
     Route::post('settings/notifications/test', [NotificationController::class, 'test'])->name('push-test');
