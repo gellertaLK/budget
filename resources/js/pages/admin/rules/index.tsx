@@ -16,12 +16,14 @@ import {
 } from '@dnd-kit/sortable';
 import { CSS } from '@dnd-kit/utilities';
 import { Head, Link, router } from '@inertiajs/react';
-import { Eye, GripVertical, Pencil } from 'lucide-react';
+import { Eye, GripVertical, Pencil, Search } from 'lucide-react';
 import { useState } from 'react';
 import Heading from '@/components/heading';
 import ProcessingOverlay from '@/components/processing-overlay';
 import RuleSummary from '@/components/rule-summary';
 import { Button } from '@/components/ui/button';
+import { Input } from '@/components/ui/input';
+import { ruleMatchesSearch } from '@/lib/rule-search';
 import type { Rule } from '@/lib/rule-text';
 import { cn } from '@/lib/utils';
 import { create, edit, order } from '@/routes/admin/rules';
@@ -35,6 +37,11 @@ export default function RulesIndex({ rules }: Props) {
     // The order shown while a drop is being saved; null means the server's order.
     const [pending, setPending] = useState<Rule[] | null>(null);
     const shown = pending ?? rules;
+    const [search, setSearch] = useState('');
+    const searching = search.trim() !== '';
+    const visible = searching
+        ? shown.filter((rule) => ruleMatchesSearch(rule, search))
+        : shown;
 
     const sensors = useSensors(
         useSensor(PointerSensor, { activationConstraint: { distance: 4 } }),
@@ -44,7 +51,12 @@ export default function RulesIndex({ rules }: Props) {
     );
 
     function drop({ active, over }: DragEndEvent) {
-        if (pending !== null || over === null || active.id === over.id) {
+        if (
+            searching ||
+            pending !== null ||
+            over === null ||
+            active.id === over.id
+        ) {
             return;
         }
 
@@ -79,9 +91,37 @@ export default function RulesIndex({ rules }: Props) {
                     </Button>
                 </div>
 
+                {shown.length > 0 && (
+                    <div className="max-w-2xl space-y-1">
+                        <div className="relative">
+                            <Search className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-muted-foreground" />
+                            <Input
+                                type="search"
+                                value={search}
+                                onChange={(e) => setSearch(e.target.value)}
+                                placeholder="Keresés a szabályok szövegében…"
+                                aria-label="Keresés a szabályok között"
+                                className="h-11 pl-9 sm:h-10"
+                            />
+                        </div>
+                        {searching && (
+                            <p className="text-xs text-muted-foreground">
+                                {visible.length} / {shown.length} szabály.
+                                Keresés közben a sorrend nem módosítható.
+                            </p>
+                        )}
+                    </div>
+                )}
+
                 {shown.length === 0 && (
                     <p className="text-sm text-muted-foreground">
                         Még nincs szabály.
+                    </p>
+                )}
+
+                {searching && visible.length === 0 && (
+                    <p className="text-sm text-muted-foreground">
+                        Nincs ilyen szabály.
                     </p>
                 )}
 
@@ -97,12 +137,16 @@ export default function RulesIndex({ rules }: Props) {
                     }}
                 >
                     <SortableContext
-                        items={shown.map((rule) => rule.id)}
+                        items={visible.map((rule) => rule.id)}
                         strategy={verticalListSortingStrategy}
                     >
                         <ul className="max-w-2xl space-y-2">
-                            {shown.map((rule) => (
-                                <RuleRow key={rule.id} rule={rule} />
+                            {visible.map((rule) => (
+                                <RuleRow
+                                    key={rule.id}
+                                    rule={rule}
+                                    canDrag={!searching}
+                                />
                             ))}
                         </ul>
                     </SortableContext>
@@ -112,7 +156,7 @@ export default function RulesIndex({ rules }: Props) {
     );
 }
 
-function RuleRow({ rule }: { rule: Rule }) {
+function RuleRow({ rule, canDrag }: { rule: Rule; canDrag: boolean }) {
     const {
         attributes,
         listeners,
@@ -121,7 +165,7 @@ function RuleRow({ rule }: { rule: Rule }) {
         transform,
         transition,
         isDragging,
-    } = useSortable({ id: rule.id });
+    } = useSortable({ id: rule.id, disabled: !canDrag });
 
     return (
         <li
@@ -135,16 +179,18 @@ function RuleRow({ rule }: { rule: Rule }) {
                 isDragging && 'z-10 shadow-lg',
             )}
         >
-            <button
-                type="button"
-                ref={setActivatorNodeRef}
-                aria-label="Áthelyezés"
-                className="flex size-11 shrink-0 cursor-grab touch-none items-center justify-center rounded-md text-muted-foreground hover:bg-accent active:cursor-grabbing sm:size-9"
-                {...attributes}
-                {...listeners}
-            >
-                <GripVertical className="size-5" />
-            </button>
+            {canDrag && (
+                <button
+                    type="button"
+                    ref={setActivatorNodeRef}
+                    aria-label="Áthelyezés"
+                    className="flex size-11 shrink-0 cursor-grab touch-none items-center justify-center rounded-md text-muted-foreground hover:bg-accent active:cursor-grabbing sm:size-9"
+                    {...attributes}
+                    {...listeners}
+                >
+                    <GripVertical className="size-5" />
+                </button>
+            )}
             <RuleSummary rule={rule} />
             <Button
                 variant="outline"

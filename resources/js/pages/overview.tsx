@@ -329,19 +329,23 @@ function useReturnedCategory(): number | null {
             return;
         }
 
-        // After Inertia's own scroll reset, which runs once the new page has rendered.
-        const scroll = window.setTimeout(
-            () =>
-                document
-                    .getElementById(categoryRowId(focus))
-                    ?.scrollIntoView({ block: 'center' }),
-            50,
-        );
+        const bringIntoView = () =>
+            document
+                .getElementById(categoryRowId(focus))
+                ?.scrollIntoView({ block: 'center' });
+        // After Inertia's own scroll reset, which runs once the new page has rendered; once more later for slow phones.
+        const scroll = window.setTimeout(bringIntoView, 50);
+        const again = window.setTimeout(() => {
+            if (window.scrollY === 0) {
+                bringIntoView();
+            }
+        }, 400);
         setHighlighted(focus);
         const fade = window.setTimeout(() => setHighlighted(null), 1500);
 
         return () => {
             window.clearTimeout(scroll);
+            window.clearTimeout(again);
             window.clearTimeout(fade);
         };
     }, []);
