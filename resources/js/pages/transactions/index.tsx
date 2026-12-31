@@ -49,6 +49,7 @@ type Filters = {
     beneficiary: string;
     hidden: boolean;
     rule?: string;
+    type: '' | 'expense' | 'income' | 'transfer';
 };
 
 type Props = {
@@ -61,7 +62,7 @@ type Props = {
     categories: CategoryOption[];
     users: UserOption[];
     transactions: Page;
-    totals: { spending_huf_minor: number };
+    totals: { spending_huf_minor: number; income_huf_minor: number };
 };
 
 const selectClass =
@@ -241,7 +242,10 @@ export default function Transactions({
         transactions.data.find((r) => r.public_id === openId) ?? null;
 
     const activeFilters =
-        filters.category !== '' || filters.beneficiary !== '' || filters.hidden;
+        filters.category !== '' ||
+        filters.beneficiary !== '' ||
+        filters.type !== '' ||
+        filters.hidden;
     const [filtersOpen, setFiltersOpen] = useState(activeFilters);
 
     const go = (
@@ -252,6 +256,7 @@ export default function Transactions({
             beneficiary: string;
             hidden: boolean;
             rule: string;
+            type: string;
         }>,
     ) => {
         const values = {
@@ -261,6 +266,7 @@ export default function Transactions({
             beneficiary: filters.beneficiary,
             hidden: filters.hidden,
             rule: filters.rule ?? '',
+            type: filters.type,
             ...next,
         };
 
@@ -407,6 +413,19 @@ export default function Transactions({
                                     </option>
                                 ))}
                             </select>
+                            <select
+                                aria-label="Típus"
+                                className={selectClass}
+                                value={filters.type}
+                                onChange={(e) => go({ type: e.target.value })}
+                            >
+                                <option value="">Mind</option>
+                                <option value="expense">Csak kiadások</option>
+                                <option value="income">Csak bevételek</option>
+                                <option value="transfer">
+                                    Csak átvezetések
+                                </option>
+                            </select>
                             {isAdmin && (
                                 <label className="flex min-h-11 items-center gap-2 text-sm sm:min-h-10">
                                     <input
@@ -428,6 +447,14 @@ export default function Transactions({
                             : 'Kiadás ebben a hónapban:'}{' '}
                         <strong className="tabular-nums">
                             {formatHuf(totals.spending_huf_minor)}
+                        </strong>
+                    </p>
+                    <p className="text-sm">
+                        {month === 'all'
+                            ? 'Bevétel összesen:'
+                            : 'Bevétel ebben a hónapban:'}{' '}
+                        <strong className="tabular-nums">
+                            {formatHuf(totals.income_huf_minor)}
                         </strong>
                     </p>
                 </div>

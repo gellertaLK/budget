@@ -8,6 +8,7 @@ const base = {
     beneficiary: '',
     hidden: false,
     rule: '',
+    type: '',
 };
 
 describe('buildListQuery', () => {
@@ -44,6 +45,16 @@ describe('buildListQuery', () => {
                 false,
             ),
         ).toEqual({ month: '2026-12', account: 'a', beneficiary: 'shared' });
+    });
+});
+
+describe('buildListQuery type', () => {
+    it('keeps a type and drops an empty one', () => {
+        expect(buildListQuery({ ...base, type: 'income' }, false)).toEqual({
+            month: '2026-12',
+            type: 'income',
+        });
+        expect(buildListQuery(base, false)).not.toHaveProperty('type');
     });
 });
 

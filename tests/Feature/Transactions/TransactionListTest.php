@@ -359,6 +359,85 @@ class TransactionListTest extends TestCase
         return collect($this->props($user, $query)['transactions']['data'])->pluck('public_id')->all();
     }
 
+    public function test_income_total_counts_income_categories_and_uncategorized_credits_only(): void
+    {
+        $this->travelTo('2027-01-10 06:00:00');
+        $food = Category::factory()->create(['type' => CategoryType::Expense]);
+        $salary = Category::factory()->create(['type' => CategoryType::Income]);
+        $move = Category::factory()->create(['type' => CategoryType::Transfer]);
+        $cib = Account::factory()->for($this->admin)->create();
+        $own = Account::factory()->for($this->member)->create();
+
+        $this->tx($cib, '2027-01-02', [[5000000, false, $salary]]);
+        $this->tx($cib, '2027-01-03', [[300000, false, null]]);
+        $this->tx($cib, '2027-01-04', [[400000, false, $food]]);
+        $this->tx($cib, '2027-01-05', [[2000000, false, $move]]);
+        $this->tx($cib, '2027-02-02', [[777000, false, $salary]]);
+        $this->tx($own, '2027-01-06', [[100000, false, $salary]]);
+
+        $props = $this->props($this->admin, ['month' => '2027-01', 'account' => $cib->public_id]);
+        $this->assertSame(5300000, $props['totals']['income_huf_minor']);
+        $this->assertSame(5400000, $this->props($this->admin, ['month' => '2027-01'])['totals']['income_huf_minor']);
+        $this->assertSame(6177000, $this->props($this->admin, ['month' => 'all'])['totals']['income_huf_minor']);
+        $this->assertSame(5100000, $this->props($this->admin, ['month' => '2027-01', 'category' => $salary->id])['totals']['income_huf_minor']);
+        $this->assertSame(300000, $this->props($this->admin, ['month' => '2027-01', 'category' => 'none'])['totals']['income_huf_minor']);
+        $this->assertSame(0, $this->props($this->admin, ['month' => '2027-01', 'beneficiary' => $this->member->id])['totals']['income_huf_minor']);
+    }
+
+    public function test_member_income_total_excludes_hidden_and_delayed_parts(): void
+    {
+        $this->travelTo('2027-01-10 06:00:00');
+        $salary = Category::factory()->create(['type' => CategoryType::Income]);
+        $cib = Account::factory()->for($this->admin)->create();
+        $own = Account::factory()->for($this->member)->create();
+
+        $this->tx($cib, '2027-01-03', [[1000, false, $salary], [50000, true, $salary]]);
+        $this->tx($cib, '2027-01-04', [[90000, false, $salary]], ['visible_to_member_at' => '2027-01-12 00:00:00']);
+        $this->tx($own, '2027-01-05', [[300, false, null]]);
+
+        $this->travelTo('2027-01-11 06:00:01');
+
+        $this->assertSame(1300, $this->props($this->member, ['month' => '2027-01'])['totals']['income_huf_minor']);
+        $this->assertSame(1000 + 50000 + 90000 + 300, $this->props($this->admin, ['month' => '2027-01'])['totals']['income_huf_minor']);
+    }
+
+    public function test_type_filter_lists_only_items_with_a_matching_visible_part(): void
+    {
+        $food = Category::factory()->create(['type' => CategoryType::Expense]);
+        $salary = Category::factory()->create(['type' => CategoryType::Income]);
+        $move = Category::factory()->create(['type' => CategoryType::Transfer]);
+        $account = Account::factory()->for($this->admin)->create();
+        $expense = $this->tx($account, '2027-01-02', [[-1000, false, $food]]);
+        $income = $this->tx($account, '2027-01-03', [[5000, false, $salary]]);
+        $transfer = $this->tx($account, '2027-01-04', [[-2000, false, $move]]);
+        $credit = $this->tx($account, '2027-01-05', [[300, false, null]]);
+        $debit = $this->tx($account, '2027-01-06', [[-400, false, null]]);
+        $query = ['month' => '2027-01'];
+
+        $this->assertEqualsCanonicalizing([$income->public_id, $credit->public_id], $this->ids($this->admin, $query + ['type' => 'income']));
+        $this->assertSame([$transfer->public_id], $this->ids($this->admin, $query + ['type' => 'transfer']));
+        $this->assertEqualsCanonicalizing([$expense->public_id, $debit->public_id], $this->ids($this->admin, $query + ['type' => 'expense']));
+        $this->assertCount(5, $this->ids($this->admin, $query + ['type' => 'bogus']));
+        $this->assertSame('', $this->props($this->admin, $query + ['type' => 'bogus'])['filters']['type']);
+        $this->assertSame('income', $this->props($this->admin, $query + ['type' => 'income'])['filters']['type']);
+        $this->assertSame(0, $this->props($this->admin, $query + ['type' => 'transfer'])['totals']['spending_huf_minor']);
+    }
+
+    public function test_type_filter_combines_with_the_rule_filter(): void
+    {
+        $this->travelTo('2027-01-10 06:00:00');
+        $account = Account::factory()->for($this->admin)->create();
+        $rule = $this->lidlRule();
+        $refund = $this->lidl($account, '2027-01-05', 700);
+        $this->lidl($account, '2027-01-06', -1000);
+
+        $this->assertSame(
+            [$refund->public_id],
+            $this->ids($this->admin, ['rule' => $rule->id, 'month' => 'all', 'type' => 'income']),
+        );
+        $this->assertCount(2, $this->ids($this->admin, ['rule' => $rule->id, 'month' => 'all']));
+    }
+
     public function test_category_filter_includes_children(): void
     {
         $food = Category::factory()->create(['name' => 'Élelmiszer']);

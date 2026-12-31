@@ -87,6 +87,7 @@ class TransactionController extends Controller
                 'beneficiary' => $filters->beneficiary === null ? '' : (string) $filters->beneficiary,
                 'hidden' => $filters->hidden,
                 'rule' => $rule === null ? '' : (string) $rule->id,
+                'type' => $filters->type === null ? '' : $filters->type->value,
             ],
             'rule_filter' => $rule === null ? null : [
                 'rule' => RuleRow::from($rule->load(['category:id,name', 'account:id,name', 'beneficiaryUser:id,name'])),
@@ -109,7 +110,10 @@ class TransactionController extends Controller
             'users' => User::query()->orderBy('name')->get(['id', 'name', 'is_active'])
                 ->map(fn (User $u) => ['id' => $u->id, 'name' => $u->name, 'is_active' => $u->is_active])->values(),
             'transactions' => $this->rows($transactions, $user, $rule === null ? null : $matches),
-            'totals' => ['spending_huf_minor' => $this->spending($user, $inScope, $filters)],
+            'totals' => [
+                'spending_huf_minor' => $this->spending($user, $inScope, $filters),
+                'income_huf_minor' => $this->income($user, $inScope, $filters),
+            ],
         ]);
     }
 
@@ -165,17 +169,26 @@ class TransactionController extends Controller
         return $months;
     }
 
-    /** Positive number: the net spending over the visible parts (the matching ones, under a category or beneficiary filter) in scope. */
+    /** Positive number: the net spending over the visible parts (the matching ones, under a part filter) in scope. */
     private function spending(User $user, \Closure $inScope, TransactionFilters $filters): int
     {
-        $signed = TransactionPart::query()
+        return -$this->kindTotal(PartKind::Expense, $user, $inScope, $filters);
+    }
+
+    /** The income over the visible parts in scope: income categories and uncategorized credits, refunds and transfers left out. */
+    private function income(User $user, \Closure $inScope, TransactionFilters $filters): int
+    {
+        return $this->kindTotal(PartKind::Income, $user, $inScope, $filters);
+    }
+
+    private function kindTotal(PartKind $kind, User $user, \Closure $inScope, TransactionFilters $filters): int
+    {
+        return (int) TransactionPart::query()
             ->visibleTo($user)
             ->whereHas('transaction', $inScope)
             ->tap($filters->applyToParts(...))
-            ->tap(PartKind::Expense->apply(...))
+            ->tap($kind->apply(...))
             ->sum('amount_huf_minor');
-
-        return -(int) $signed;
     }
 
     /**

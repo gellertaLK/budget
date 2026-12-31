@@ -38,7 +38,7 @@ enum PartKind: string
 
             if ($sign !== null) {
                 $q->orWhere(fn (Builder $q) => $q
-                    ->whereNull('category_id')
+                    ->whereNull($q->qualifyColumn('category_id'))
                     ->where($q->qualifyColumn('amount_huf_minor'), $sign, 0));
             }
         });

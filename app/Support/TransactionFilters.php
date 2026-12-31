@@ -6,12 +6,13 @@ use App\Models\Category;
 use App\Models\Transaction;
 use App\Models\TransactionPart;
 use App\Models\User;
+use App\Reports\PartKind;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\Request;
 
 /**
  * The transactions list filters read from the query string. A value that does not parse means "no filter".
- * Category and beneficiary are part-level: they match the parts a user can see, the caller scopes the visibility.
+ * Category, beneficiary and type are part-level: they match the parts a user can see, the caller scopes the visibility.
  */
 final readonly class TransactionFilters
 {
@@ -27,6 +28,7 @@ final readonly class TransactionFilters
         public int|string|null $category,
         public int|string|null $beneficiary,
         public bool $hidden,
+        public ?PartKind $type = null,
     ) {}
 
     public static function fromRequest(Request $request, User $user): self
@@ -39,16 +41,17 @@ final readonly class TransactionFilters
             beneficiary: $beneficiary === self::SHARED ? self::SHARED : self::id($beneficiary),
             // Only the admin may ask for hidden items; for the member the parameter does not exist.
             hidden: $user->is_admin && $request->query('hidden') === '1',
+            type: PartKind::tryFromQuery($request->query('type')),
         );
     }
 
     public function hasPartFilter(): bool
     {
-        return $this->category !== null || $this->beneficiary !== null;
+        return $this->category !== null || $this->beneficiary !== null || $this->type !== null;
     }
 
     /**
-     * Narrows a TransactionPart query to the parts matching the category and beneficiary filters.
+     * Narrows a TransactionPart query to the parts matching the category, beneficiary and type filters.
      *
      * @param  Builder<TransactionPart>  $parts
      */
@@ -68,6 +71,8 @@ final readonly class TransactionFilters
         } elseif (is_int($this->beneficiary)) {
             $parts->where('beneficiary_user_id', $this->beneficiary);
         }
+
+        $this->type?->apply($parts);
     }
 
     /**

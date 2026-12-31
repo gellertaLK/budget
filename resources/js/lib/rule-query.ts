@@ -5,6 +5,7 @@ export type ListQueryValues = {
     beneficiary: string;
     hidden: boolean;
     rule: string;
+    type: string;
 };
 
 /** The query string of the transactions list; empty filters are left out. */
@@ -32,6 +33,10 @@ export function buildListQuery(
 
     if (values.rule) {
         query.rule = values.rule;
+    }
+
+    if (values.type) {
+        query.type = values.type;
     }
 
     return query;
