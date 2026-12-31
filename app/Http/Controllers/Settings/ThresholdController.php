@@ -23,7 +23,7 @@ class ThresholdController extends Controller
         $user = $request->user();
 
         return Inertia::render('settings/thresholds', [
-            'thresholds' => ThresholdStatus::for($user, CarbonImmutable::now(), $spending),
+            'thresholds' => ThresholdStatus::for($user, CarbonImmutable::now('Europe/Budapest'), $spending),
             'categories' => Category::query()
                 ->where('type', CategoryType::Expense)->whereNull('parent_id')
                 ->orderBy('sort')->orderBy('id')->get()

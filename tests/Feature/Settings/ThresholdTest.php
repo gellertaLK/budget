@@ -219,4 +219,22 @@ class ThresholdTest extends TestCase
         $this->actingAs($this->admin)->patch(route('thresholds.warning'), ['enabled' => true, 'percent' => 70])->assertRedirect();
         $this->assertThresholdPushed($this->admin);
     }
+
+    public function test_page_uses_the_budapest_month_just_after_midnight(): void
+    {
+        // 2026-11-30 23:30 UTC is already 1 December in Budapest.
+        $this->travelTo(CarbonImmutable::parse('2026-11-30 23:30:00', 'UTC'));
+        $account = Account::factory()->for($this->admin)->create();
+        foreach (['2026-11-20' => -100000, '2026-12-01' => -30000] as $date => $amount) {
+            $tx = Transaction::factory()->forAccount($account)->create([
+                'booked_on' => $date, 'amount_minor' => $amount, 'amount_huf_minor' => $amount,
+            ]);
+            TransactionPart::factory()->for($tx)->create(['amount_huf_minor' => $amount, 'category_id' => $this->food->id]);
+        }
+        $this->threshold($this->admin);
+
+        $rows = $this->actingAs($this->admin)->get(route('thresholds.edit'))->viewData('page')['props']['thresholds'];
+
+        $this->assertSame(30000, $rows[0]['spent_huf_minor']);
+    }
 }
