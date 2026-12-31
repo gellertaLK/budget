@@ -1,5 +1,5 @@
 import { Head, Link, router, usePage } from '@inertiajs/react';
-import { Eye, EyeOff, SlidersHorizontal } from 'lucide-react';
+import { ChevronLeft, Eye, EyeOff, SlidersHorizontal } from 'lucide-react';
 import { useState } from 'react';
 import Heading from '@/components/heading';
 import { Badge } from '@/components/ui/badge';
@@ -12,6 +12,7 @@ import { Button } from '@/components/ui/button';
 import { formatDate } from '@/lib/format-date';
 import { formatHuf, formatMoney } from '@/lib/money';
 import { beneficiaryName, type UserOption } from '@/lib/parts';
+import { safeOverviewBack } from '@/lib/overview-back';
 import { buildListQuery, withoutPage } from '@/lib/rule-query';
 import { RULE_MATCH_LABEL, ruleBreakdown } from '@/lib/rule-text';
 import type { Rule, RuleMatchStatus } from '@/lib/rule-text';
@@ -248,6 +249,10 @@ export default function Transactions({
         filters.hidden;
     const [filtersOpen, setFiltersOpen] = useState(activeFilters);
 
+    const back = safeOverviewBack(
+        new URLSearchParams(page.url.split('?', 2)[1] ?? '').get('back'),
+    );
+
     const go = (
         next: Partial<{
             month: string;
@@ -267,6 +272,7 @@ export default function Transactions({
             hidden: filters.hidden,
             rule: filters.rule ?? '',
             type: filters.type,
+            back: back ?? undefined,
             ...next,
         };
 
@@ -278,6 +284,15 @@ export default function Transactions({
             <Head title="Tételek" />
             <div className="mx-auto w-full max-w-3xl min-w-0">
                 <div className="space-y-4 p-4">
+                    {back !== null && (
+                        <Link
+                            href={back}
+                            className="-mb-2 inline-flex min-h-11 items-center gap-1 text-sm text-muted-foreground hover:text-foreground"
+                        >
+                            <ChevronLeft className="size-4" />
+                            Vissza az Áttekintéshez
+                        </Link>
+                    )}
                     <Heading title="Tételek" />
                     {ruleFilter && (
                         <div className="space-y-3 rounded-lg border p-3 text-sm">

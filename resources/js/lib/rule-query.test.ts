@@ -49,6 +49,15 @@ describe('buildListQuery', () => {
 });
 
 describe('buildListQuery type', () => {
+    it('keeps the overview return address', () => {
+        expect(
+            buildListQuery({ ...base, back: '/?month=2026-12&focus=3' }, false),
+        ).toEqual({ month: base.month, back: '/?month=2026-12&focus=3' });
+        expect(buildListQuery({ ...base, back: '' }, false)).toEqual({
+            month: base.month,
+        });
+    });
+
     it('keeps a type and drops an empty one', () => {
         expect(buildListQuery({ ...base, type: 'income' }, false)).toEqual({
             month: '2026-12',

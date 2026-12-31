@@ -6,6 +6,8 @@ export type ListQueryValues = {
     hidden: boolean;
     rule: string;
     type: string;
+    /** The overview address to return to, kept across filter changes. */
+    back?: string;
 };
 
 /** The query string of the transactions list; empty filters are left out. */
@@ -37,6 +39,10 @@ export function buildListQuery(
 
     if (values.type) {
         query.type = values.type;
+    }
+
+    if (values.back) {
+        query.back = values.back;
     }
 
     return query;

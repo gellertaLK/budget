@@ -1,4 +1,5 @@
 import { Head, Link, router, usePage } from '@inertiajs/react';
+import { useEffect, useState } from 'react';
 import { ChevronLeft, ChevronRight, Inbox, TriangleAlert } from 'lucide-react';
 import SpendingDonut from '@/components/spending-donut';
 import ThresholdBar from '@/components/threshold-bar';
@@ -6,6 +7,11 @@ import { formatHuf } from '@/lib/money';
 import { delta, donutSlices } from '@/lib/overview';
 import { cn } from '@/lib/utils';
 import { overview } from '@/routes';
+import {
+    categoryRowId,
+    focusedCategory,
+    overviewBackUrl,
+} from '@/lib/overview-back';
 import { index as transactionsIndex } from '@/routes/transactions';
 
 type Compare = 'prev' | 'year' | 'avg';
@@ -101,6 +107,7 @@ export default function Overview({
     warning_percent,
 }: Props) {
     const { uncategorizedCount } = usePage().props;
+    const highlighted = useReturnedCategory();
     const slices = donutSlices(categories);
     const label = monthLabel(month);
     const stepper =
@@ -223,7 +230,11 @@ export default function Overview({
                             {categories.map((c) => (
                                 <li
                                     key={c.id}
-                                    className="border-b last:border-b-0"
+                                    id={categoryRowId(c.id)}
+                                    className={cn(
+                                        'scroll-mt-24 border-b transition-colors duration-700 last:border-b-0',
+                                        highlighted === c.id && 'bg-accent',
+                                    )}
                                 >
                                     <Link
                                         href={transactionsIndex({
@@ -233,6 +244,11 @@ export default function Overview({
                                                     c.id === 0
                                                         ? 'none'
                                                         : String(c.id),
+                                                back: overviewBackUrl(
+                                                    month,
+                                                    compare,
+                                                    c.id,
+                                                ),
                                             },
                                         })}
                                         className="block min-h-11 space-y-2 px-3 py-3 hover:bg-accent/50"
@@ -297,4 +313,38 @@ export default function Overview({
             </div>
         </>
     );
+}
+
+/**
+ * Coming back from the transactions list with `focus=<id>` in the address: scrolls that row into view and
+ * returns its id for a short highlight.
+ */
+function useReturnedCategory(): number | null {
+    const [highlighted, setHighlighted] = useState<number | null>(null);
+
+    useEffect(() => {
+        const focus = focusedCategory(window.location.search);
+
+        if (focus === null) {
+            return;
+        }
+
+        // After Inertia's own scroll reset, which runs once the new page has rendered.
+        const scroll = window.setTimeout(
+            () =>
+                document
+                    .getElementById(categoryRowId(focus))
+                    ?.scrollIntoView({ block: 'center' }),
+            50,
+        );
+        setHighlighted(focus);
+        const fade = window.setTimeout(() => setHighlighted(null), 1500);
+
+        return () => {
+            window.clearTimeout(scroll);
+            window.clearTimeout(fade);
+        };
+    }, []);
+
+    return highlighted;
 }
