@@ -5,13 +5,13 @@ namespace App\Http\Controllers;
 use App\Categorization\RuleMatch;
 use App\Categorization\RuleMatches;
 use App\Enums\CategorizedBy;
-use App\Enums\CategoryType;
 use App\Http\Requests\HideRequest;
 use App\Models\Account;
 use App\Models\CategorizationRule;
 use App\Models\Transaction;
 use App\Models\TransactionPart;
 use App\Models\User;
+use App\Reports\PartKind;
 use App\Support\CategoryTree;
 use App\Support\Money;
 use App\Support\RuleRow;
@@ -172,9 +172,7 @@ class TransactionController extends Controller
             ->visibleTo($user)
             ->whereHas('transaction', $inScope)
             ->tap($filters->applyToParts(...))
-            ->where(fn (Builder $q) => $q
-                ->whereHas('category', fn (Builder $c) => $c->where('type', CategoryType::Expense))
-                ->orWhere(fn (Builder $q) => $q->whereNull('category_id')->where('amount_huf_minor', '<', 0)))
+            ->tap(PartKind::Expense->apply(...))
             ->sum('amount_huf_minor');
 
         return -(int) $signed;
