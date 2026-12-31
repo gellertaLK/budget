@@ -3,6 +3,7 @@ import { useState } from 'react';
 import type { FormEvent } from 'react';
 import Heading from '@/components/heading';
 import InputError from '@/components/input-error';
+import ProcessingOverlay from '@/components/processing-overlay';
 import { Button } from '@/components/ui/button';
 import { Checkbox } from '@/components/ui/checkbox';
 import {
@@ -140,10 +141,12 @@ export default function RuleForm({
     const title = rule ? 'Szabály szerkesztése' : 'Új szabály';
     const isEmpty = form.data.operator === 'empty';
     const errors = form.errors as Record<string, string | undefined>;
+    const [deleting, setDeleting] = useState(false);
 
     return (
         <>
             <Head title={title} />
+            <ProcessingOverlay show={form.processing || deleting} />
 
             <form onSubmit={submit} className="max-w-xl space-y-6 p-4">
                 <Heading title={title} />
@@ -417,8 +420,12 @@ export default function RuleForm({
                             </Button>
                             <Button
                                 variant="destructive"
+                                disabled={deleting}
                                 onClick={() =>
-                                    router.delete(destroy(rule.id).url)
+                                    router.delete(destroy(rule.id).url, {
+                                        onStart: () => setDeleting(true),
+                                        onFinish: () => setDeleting(false),
+                                    })
                                 }
                             >
                                 Törlés

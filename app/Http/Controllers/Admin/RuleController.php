@@ -17,8 +17,8 @@ use App\Support\RuleRow;
 use App\Support\SortOrder;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
-use Illuminate\Validation\Rule;
 use Inertia\Inertia;
 use Inertia\Response;
 
@@ -94,12 +94,47 @@ class RuleController extends Controller
         return to_route('admin.rules.index');
     }
 
-    public function move(Request $request, CategorizationRule $rule, Categorizer $categorizer): RedirectResponse
+    /** Saves the whole order sent after a drag and drop, then runs the rules once. A stale list saves nothing. */
+    public function reorder(Request $request, Categorizer $categorizer): RedirectResponse
     {
-        $direction = $request->validate(['direction' => ['required', Rule::in(['up', 'down'])]])['direction'];
+        $ids = $request->input('ids');
 
-        SortOrder::move(CategorizationRule::query(), $rule, $direction);
-        $categorizer->run();
+        $saved = DB::transaction(function () use ($ids): bool {
+            $current = CategorizationRule::query()->orderBy('id')->lockForUpdate()->pluck('id')->all();
+
+            if (! is_array($ids) || ! array_is_list($ids) || count($ids) !== count($current)) {
+                return false;
+            }
+
+            foreach ($ids as $id) {
+                if (! is_int($id) && ! (is_string($id) && ctype_digit($id))) {
+                    return false;
+                }
+            }
+
+            $ids = array_map(intval(...), $ids);
+            $sorted = $ids;
+            sort($sorted);
+
+            if ($sorted !== $current) {
+                return false;
+            }
+
+            foreach ($ids as $position => $id) {
+                CategorizationRule::query()->whereKey($id)->update(['sort' => ($position + 1) * SortOrder::STEP]);
+            }
+
+            return true;
+        });
+
+        if (! $saved) {
+            Inertia::flash('toast', ['type' => 'error', 'message' => 'A szabályok listája közben megváltozott, frissítettem.']);
+
+            return back();
+        }
+
+        $count = $categorizer->run();
+        Inertia::flash('toast', ['type' => 'success', 'message' => "Sorrend mentve, {$count} tétel besorolva."]);
 
         return back();
     }

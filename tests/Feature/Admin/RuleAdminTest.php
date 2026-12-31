@@ -82,7 +82,7 @@ class RuleAdminTest extends TestCase
         $this->post(route('admin.rules.store'), $this->payload($category))->assertForbidden();
         $this->get(route('admin.rules.edit', $rule))->assertForbidden();
         $this->put(route('admin.rules.update', $rule), $this->payload($category))->assertForbidden();
-        $this->patch(route('admin.rules.move', $rule), ['direction' => 'down'])->assertForbidden();
+        $this->put(route('admin.rules.order'), ['ids' => [$rule->id]])->assertForbidden();
         $this->delete(route('admin.rules.destroy', $rule))->assertForbidden();
 
         $this->assertModelExists($rule);
@@ -321,7 +321,7 @@ class RuleAdminTest extends TestCase
         $this->assertSame(CategorizedBy::Rule, $part->categorized_by);
     }
 
-    public function test_move_and_destroy_rerun_the_categorizer(): void
+    public function test_reorder_and_destroy_rerun_the_categorizer(): void
     {
         $admin = $this->admin();
         $first = $this->expense('Első');
@@ -334,14 +334,12 @@ class RuleAdminTest extends TestCase
         $this->actingAs($admin)->put(route('admin.rules.update', $a), $this->payload($first))->assertSessionHasNoErrors();
         $this->assertSame($first->id, $item->parts()->sole()->category_id);
 
-        $this->actingAs($admin)->patch(route('admin.rules.move', $b), ['direction' => 'up'])->assertRedirect();
+        $this->actingAs($admin)->put(route('admin.rules.order'), ['ids' => [$b->id, $a->id]])
+            ->assertRedirect()
+            ->assertInertiaFlash('toast', ['type' => 'success', 'message' => 'Sorrend mentve, 1 tétel besorolva.']);
         $this->assertSame(10, $b->fresh()->sort);
         $this->assertSame(20, $a->fresh()->sort);
         $this->assertSame($second->id, $item->parts()->sole()->category_id);
-
-        $this->actingAs($admin)->patch(route('admin.rules.move', $b), ['direction' => 'up'])->assertRedirect();
-        $this->assertSame(10, $b->fresh()->sort);
-        $this->actingAs($admin)->patch(route('admin.rules.move', $b), ['direction' => 'sideways'])->assertSessionHasErrors('direction');
 
         $this->actingAs($admin)->delete(route('admin.rules.destroy', $b))
             ->assertRedirect(route('admin.rules.index'))
@@ -432,5 +430,35 @@ class RuleAdminTest extends TestCase
             sort($expected);
             $this->assertSame($expected, $keys);
         });
+    }
+
+    public function test_reorder_moves_a_rule_from_the_bottom_to_any_place(): void
+    {
+        $admin = $this->admin();
+        $rules = collect(range(1, 5))->map(fn (int $i) => CategorizationRule::factory()->create(['sort' => $i * 10]));
+        $ids = $rules->pluck('id')->all();
+        $moved = [$ids[0], $ids[1], $ids[4], $ids[2], $ids[3]];
+
+        $this->actingAs($admin)->put(route('admin.rules.order'), ['ids' => $moved])->assertRedirect();
+
+        $this->assertSame($moved, CategorizationRule::query()->orderBy('sort')->orderBy('id')->pluck('id')->all());
+        $this->assertSame([10, 20, 30, 40, 50], CategorizationRule::query()->orderBy('sort')->pluck('sort')->all());
+    }
+
+    public function test_reorder_with_a_stale_list_changes_nothing(): void
+    {
+        $admin = $this->admin();
+        $a = CategorizationRule::factory()->create(['sort' => 10]);
+        $b = CategorizationRule::factory()->create(['sort' => 20]);
+        $c = CategorizationRule::factory()->create(['sort' => 30]);
+        $message = 'A szabályok listája közben megváltozott, frissítettem.';
+
+        foreach ([[$b->id, $a->id], [$c->id, $b->id, $a->id, 999999], [$c->id, $c->id, $a->id], [$c->id, $b->id, 'x'], 'nope', []] as $ids) {
+            $this->actingAs($admin)->put(route('admin.rules.order'), ['ids' => $ids])
+                ->assertRedirect()
+                ->assertInertiaFlash('toast', ['type' => 'error', 'message' => $message]);
+        }
+
+        $this->assertSame([10, 20, 30], [$a->fresh()->sort, $b->fresh()->sort, $c->fresh()->sort]);
     }
 }

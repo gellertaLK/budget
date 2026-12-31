@@ -27,7 +27,7 @@ Route::prefix('admin')->name('admin.')->middleware(['auth', 'admin'])->group(fun
     Route::get('rules/{rule}/edit', [RuleController::class, 'edit'])->whereNumber('rule')->name('rules.edit');
     Route::put('rules/{rule}', [RuleController::class, 'update'])->whereNumber('rule')->name('rules.update');
     Route::delete('rules/{rule}', [RuleController::class, 'destroy'])->whereNumber('rule')->name('rules.destroy');
-    Route::patch('rules/{rule}/move', [RuleController::class, 'move'])->whereNumber('rule')->name('rules.move');
+    Route::put('rules/order', [RuleController::class, 'reorder'])->name('rules.order');
 
     Route::get('accounts/{account}/statements', [StatementImportController::class, 'create'])->whereUuid('account')->name('statements.create');
     Route::get('accounts/{account}/statements/preview', [StatementImportController::class, 'previewRedirect'])->whereUuid('account')->name('statements.preview.show');
