@@ -32,11 +32,12 @@ final class ThresholdStatus
             ? ($spending->byMainCategory($user, $month, $month, $user->id)[$key] ?? [])
             : [];
 
-        return $thresholds->map(function (SpendingThreshold $t) use ($household, $mine): array {
+        $rows = [];
+        foreach ($thresholds as $t) {
             $isExpense = $t->category->type === CategoryType::Expense;
             $source = $t->scope === ThresholdScope::Mine ? $mine : $household;
 
-            return [
+            $rows[] = [
                 'id' => $t->id,
                 'category_id' => $t->category_id,
                 'category_name' => $t->category->name,
@@ -45,6 +46,8 @@ final class ThresholdStatus
                 'spent_huf_minor' => $isExpense ? ($source[$t->category_id] ?? 0) : 0,
                 'is_expense' => $isExpense,
             ];
-        })->values()->all();
+        }
+
+        return $rows;
     }
 }
