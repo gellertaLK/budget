@@ -101,11 +101,16 @@ export default function RulesIndex({ rules }: Props) {
                                 onChange={(e) => setSearch(e.target.value)}
                                 placeholder="Keresés a szabályok szövegében…"
                                 aria-label="Keresés a szabályok között"
+                                autoComplete="off"
+                                enterKeyHint="search"
                                 className="h-11 pl-9 sm:h-10"
                             />
                         </div>
                         {searching && (
-                            <p className="text-xs text-muted-foreground">
+                            <p
+                                role="status"
+                                className="text-xs text-muted-foreground"
+                            >
                                 {visible.length} / {shown.length} szabály.
                                 Keresés közben a sorrend nem módosítható.
                             </p>
