@@ -15,10 +15,12 @@ use App\Reports\ThresholdStatus;
 use Carbon\CarbonImmutable;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Inertia\Testing\AssertableInertia as Assert;
+use Tests\Concerns\ArmsThresholds;
 use Tests\TestCase;
 
 class ThresholdTest extends TestCase
 {
+    use ArmsThresholds;
     use RefreshDatabase;
 
     private User $admin;
@@ -198,5 +200,23 @@ class ThresholdTest extends TestCase
 
         $adminRows = collect(ThresholdStatus::for($this->admin, $month, new MonthlySpending))->keyBy('id');
         $this->assertSame(196000, $adminRows[$adminHousehold->id]['spent_huf_minor']);
+    }
+
+    public function test_store_update_and_warning_check_thresholds(): void
+    {
+        $other = Category::factory()->create(['name' => 'Rezsi', 'type' => CategoryType::Expense, 'sort' => 20]);
+
+        $this->armCrossedThreshold($this->admin);
+        $this->actingAs($this->admin)->post(route('thresholds.store'), ['category_id' => $other->id, 'amount' => 5000, 'scope' => 'household'])->assertRedirect();
+        $this->assertThresholdPushed($this->admin);
+
+        $this->armCrossedThreshold($this->admin);
+        $threshold = $this->admin->thresholds()->where('category_id', $other->id)->firstOrFail();
+        $this->actingAs($this->admin)->put(route('thresholds.update', $threshold), ['category_id' => $other->id, 'amount' => 6000, 'scope' => 'household'])->assertRedirect();
+        $this->assertThresholdPushed($this->admin);
+
+        $this->armCrossedThreshold($this->admin);
+        $this->actingAs($this->admin)->patch(route('thresholds.warning'), ['enabled' => true, 'percent' => 70])->assertRedirect();
+        $this->assertThresholdPushed($this->admin);
     }
 }

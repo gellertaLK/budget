@@ -12,6 +12,7 @@ use App\Models\Account;
 use App\Models\CategorizationRule;
 use App\Models\Transaction;
 use App\Models\User;
+use App\Reports\ThresholdChecker;
 use App\Support\CategoryTree;
 use App\Support\RuleRow;
 use App\Support\SortOrder;
@@ -88,6 +89,7 @@ class RuleController extends Controller
     {
         $rule->delete();
         $categorizer->run();
+        app(ThresholdChecker::class)->run();
 
         Inertia::flash('toast', ['type' => 'success', 'message' => 'Szabály törölve.']);
 
@@ -134,6 +136,7 @@ class RuleController extends Controller
         }
 
         $count = $categorizer->run();
+        app(ThresholdChecker::class)->run();
         Inertia::flash('toast', ['type' => 'success', 'message' => "Sorrend mentve, {$count} tétel besorolva."]);
 
         return back();
@@ -142,6 +145,7 @@ class RuleController extends Controller
     private function saved(Categorizer $categorizer, ?string $back = null): RedirectResponse
     {
         $count = $categorizer->run();
+        app(ThresholdChecker::class)->run();
 
         Inertia::flash('toast', ['type' => 'success', 'message' => "Szabály mentve, {$count} tétel besorolva."]);
 

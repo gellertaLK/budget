@@ -27,11 +27,13 @@ use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Notification;
 use NotificationChannels\WebPush\WebPushChannel;
 use RuntimeException;
+use Tests\Concerns\ArmsThresholds;
 use Tests\Concerns\FakesEnableBanking;
 use Tests\TestCase;
 
 class BankSyncTest extends TestCase
 {
+    use ArmsThresholds;
     use FakesEnableBanking;
     use RefreshDatabase;
 
@@ -578,5 +580,15 @@ class BankSyncTest extends TestCase
         $this->assertSame('12 új tétel szinkronizálásra került', $message['body']);
         $this->assertSame('Budget', $message['title']);
         $this->assertSame('/transactions?month=all', $message['data']['url']);
+    }
+
+    public function test_sync_checks_thresholds_at_the_end(): void
+    {
+        $admin = User::factory()->admin()->create();
+        $this->armCrossedThreshold($admin);
+        $this->fakeTransactions([]);
+
+        $this->artisan('budget:sync')->expectsOutputToContain('1 értesítés a küszöbökről')->assertSuccessful();
+        $this->assertThresholdPushed($admin);
     }
 }

@@ -11,10 +11,12 @@ use App\Models\TransactionPart;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Str;
+use Tests\Concerns\ArmsThresholds;
 use Tests\TestCase;
 
 class TransactionEditTest extends TestCase
 {
+    use ArmsThresholds;
     use RefreshDatabase;
 
     private User $admin;
@@ -285,5 +287,20 @@ class TransactionEditTest extends TestCase
         $message = session('errors')->first('parts.0.category_id');
         $this->assertStringContainsString('kategória', $message);
         $this->assertStringNotContainsString('category', $message);
+    }
+
+    public function test_saving_parts_and_hiding_check_thresholds(): void
+    {
+        $tx = $this->tx($this->admin, [[-100000, false]]);
+
+        $this->armCrossedThreshold($this->admin);
+        $this->actingAs($this->admin)->put(route('transactions.parts.update', $tx), [
+            'parts' => [['amount_huf_minor' => -100000, 'category_id' => null, 'beneficiary_user_id' => null, 'is_hidden' => false]],
+        ])->assertSessionHasNoErrors();
+        $this->assertThresholdPushed($this->admin);
+
+        $this->armCrossedThreshold($this->admin);
+        $this->actingAs($this->admin)->patch(route('transactions.hide', $tx), ['hidden' => true])->assertRedirect();
+        $this->assertThresholdPushed($this->admin);
     }
 }

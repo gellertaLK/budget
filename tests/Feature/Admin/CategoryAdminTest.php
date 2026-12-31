@@ -17,10 +17,12 @@ use App\Support\CategoryTree;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\DB;
 use Inertia\Testing\AssertableInertia as Assert;
+use Tests\Concerns\ArmsThresholds;
 use Tests\TestCase;
 
 class CategoryAdminTest extends TestCase
 {
+    use ArmsThresholds;
     use RefreshDatabase;
 
     private function admin(): User
@@ -457,5 +459,22 @@ class CategoryAdminTest extends TestCase
         $this->assertSame($parent->id, $othersMoved->fresh()->category_id);
         $this->assertModelMissing($colliding);
         $this->assertModelExists($existing);
+    }
+
+    public function test_deleting_and_updating_a_category_check_thresholds(): void
+    {
+        $admin = $this->admin();
+        $unused = $this->expense('Üres', sort: 20);
+
+        $this->armCrossedThreshold($admin);
+        $this->actingAs($admin)->delete(route('admin.categories.destroy', $unused))->assertRedirect();
+        $this->assertThresholdPushed($admin);
+
+        $other = $this->expense('Másik', sort: 30);
+        $this->armCrossedThreshold($admin);
+        $this->actingAs($admin)->put(route('admin.categories.update', $other), [
+            'name' => 'Másik új', 'parent_id' => null, 'type' => 'expense', 'default_beneficiary' => 'shared',
+        ])->assertSessionHasNoErrors();
+        $this->assertThresholdPushed($admin);
     }
 }

@@ -12,6 +12,7 @@ use App\Models\Transaction;
 use App\Models\TransactionPart;
 use App\Models\User;
 use App\Reports\PartKind;
+use App\Reports\ThresholdChecker;
 use App\Support\CategoryTree;
 use App\Support\Money;
 use App\Support\RuleRow;
@@ -125,6 +126,8 @@ class TransactionController extends Controller
         $transaction->parts()
             ->whereIn('categorized_by', [CategorizedBy::Rule, CategorizedBy::Learned])
             ->update(['categorized_by' => CategorizedBy::Manual]);
+
+        app(ThresholdChecker::class)->run();
 
         return back();
     }

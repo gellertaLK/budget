@@ -7,6 +7,7 @@ use App\Enums\CategoryType;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Admin\CategoryRequest;
 use App\Models\Category;
+use App\Reports\ThresholdChecker;
 use App\Support\CategoryTree;
 use App\Support\SortOrder;
 use App\Support\ThresholdMover;
@@ -72,6 +73,8 @@ class CategoryController extends Controller
             }
         });
 
+        app(ThresholdChecker::class)->run();
+
         Inertia::flash('toast', ['type' => 'success', 'message' => 'Kategória mentve.']);
 
         return to_route('admin.categories.index');
@@ -124,6 +127,8 @@ class CategoryController extends Controller
         if ($moved !== null) {
             $categorizer->run();
         }
+
+        app(ThresholdChecker::class)->run();
 
         Inertia::flash('toast', [
             'type' => 'success',

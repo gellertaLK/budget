@@ -20,4 +20,12 @@ class Money
 
         return $integer === '-0' ? '0' : $integer;
     }
+
+    /** Forints from minor units, e.g. `241 300 Ft`: whole forints rounded half away from zero, regular spaces. */
+    public static function formatHuf(int $minor): string
+    {
+        $forints = (int) self::roundHalfAwayFromZero(bcdiv((string) $minor, '100', 6));
+
+        return number_format($forints, 0, '', ' ').' Ft';
+    }
 }

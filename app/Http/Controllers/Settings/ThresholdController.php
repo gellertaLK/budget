@@ -8,6 +8,7 @@ use App\Http\Requests\Settings\ThresholdRequest;
 use App\Models\Category;
 use App\Models\SpendingThreshold;
 use App\Reports\MonthlySpending;
+use App\Reports\ThresholdChecker;
 use App\Reports\ThresholdStatus;
 use Carbon\CarbonImmutable;
 use Illuminate\Http\RedirectResponse;
@@ -36,6 +37,8 @@ class ThresholdController extends Controller
     {
         $request->user()->thresholds()->create($request->thresholdAttributes());
 
+        app(ThresholdChecker::class)->run();
+
         Inertia::flash('toast', ['type' => 'success', 'message' => 'Küszöb mentve.']);
 
         return back();
@@ -44,6 +47,8 @@ class ThresholdController extends Controller
     public function update(ThresholdRequest $request, SpendingThreshold $threshold): RedirectResponse
     {
         $threshold->update($request->thresholdAttributes());
+
+        app(ThresholdChecker::class)->run();
 
         Inertia::flash('toast', ['type' => 'success', 'message' => 'Küszöb mentve.']);
 
@@ -71,6 +76,8 @@ class ThresholdController extends Controller
         $request->user()->update([
             'threshold_warning_percent' => $validated['enabled'] ? $validated['percent'] : null,
         ]);
+
+        app(ThresholdChecker::class)->run();
 
         Inertia::flash('toast', ['type' => 'success', 'message' => 'Mentve.']);
 

@@ -10,6 +10,7 @@ use App\Models\Category;
 use App\Models\Transaction;
 use App\Models\TransactionPart;
 use App\Models\User;
+use App\Reports\ThresholdChecker;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Support\Facades\DB;
 use Inertia\Inertia;
@@ -59,6 +60,8 @@ class TransactionPartsController extends Controller
         if ($transaction->counterparty_key !== null) {
             $categorizer->run($transaction->counterparty_key);
         }
+
+        app(ThresholdChecker::class)->run();
 
         Inertia::flash('toast', ['type' => 'success', 'message' => 'Mentve.']);
 

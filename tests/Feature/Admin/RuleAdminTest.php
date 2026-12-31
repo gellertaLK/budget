@@ -17,10 +17,12 @@ use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Inertia\Testing\AssertableInertia as Assert;
 use PHPUnit\Framework\Attributes\DataProvider;
+use Tests\Concerns\ArmsThresholds;
 use Tests\TestCase;
 
 class RuleAdminTest extends TestCase
 {
+    use ArmsThresholds;
     use RefreshDatabase;
 
     private function admin(): User
@@ -460,5 +462,29 @@ class RuleAdminTest extends TestCase
         }
 
         $this->assertSame([10, 20, 30], [$a->fresh()->sort, $b->fresh()->sort, $c->fresh()->sort]);
+    }
+
+    public function test_saving_reordering_and_deleting_rules_check_thresholds(): void
+    {
+        $admin = $this->admin();
+        $food = $this->expense();
+        $a = CategorizationRule::factory()->create(['sort' => 10, 'category_id' => $food->id]);
+        $b = CategorizationRule::factory()->create(['sort' => 20, 'category_id' => $food->id]);
+
+        $this->armCrossedThreshold($admin);
+        $this->actingAs($admin)->post(route('admin.rules.store'), $this->payload($food))->assertSessionHasNoErrors();
+        $this->assertThresholdPushed($admin);
+
+        $this->armCrossedThreshold($admin);
+        $this->actingAs($admin)->put(route('admin.rules.update', $a), $this->payload($food))->assertSessionHasNoErrors();
+        $this->assertThresholdPushed($admin);
+
+        $this->armCrossedThreshold($admin);
+        $this->actingAs($admin)->put(route('admin.rules.order'), ['ids' => [$b->id, $a->id, CategorizationRule::query()->orderByDesc('id')->value('id')]])->assertSessionHasNoErrors();
+        $this->assertThresholdPushed($admin);
+
+        $this->armCrossedThreshold($admin);
+        $this->actingAs($admin)->delete(route('admin.rules.destroy', $b))->assertRedirect();
+        $this->assertThresholdPushed($admin);
     }
 }

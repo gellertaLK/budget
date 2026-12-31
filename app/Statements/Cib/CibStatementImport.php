@@ -10,6 +10,7 @@ use App\Categorization\CounterpartyKey;
 use App\Categorization\TextFold;
 use App\Enums\TransactionSource;
 use App\Models\Account;
+use App\Reports\ThresholdChecker;
 use App\Statements\IngestLock;
 use App\Statements\PdfText;
 use App\Statements\StatementException;
@@ -80,10 +81,13 @@ final class CibStatementImport
             $this->transfers->run();
             $this->categorizer->run();
 
-            return $imported;
         } finally {
             $lock->release();
         }
+
+        app(ThresholdChecker::class)->run();
+
+        return $imported;
     }
 
     /**

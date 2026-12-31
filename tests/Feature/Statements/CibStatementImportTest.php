@@ -10,17 +10,22 @@ use App\Models\Account;
 use App\Models\CategorizationRule;
 use App\Models\Category;
 use App\Models\Transaction;
+use App\Models\User;
+use App\Notifications\ThresholdReached;
 use App\Statements\Cib\CibStatementImport;
 use App\Statements\IngestLock;
 use App\Statements\StatementException;
 use App\Statements\StatementFileReport;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Cache;
+use Illuminate\Support\Facades\Notification;
+use Tests\Concerns\ArmsThresholds;
 use Tests\Support\CibStatementFixture;
 use Tests\TestCase;
 
 class CibStatementImportTest extends TestCase
 {
+    use ArmsThresholds;
     use RefreshDatabase;
 
     private const IBAN = 'HU12 3456 7890 1234 5678 9012 3456';
@@ -383,5 +388,20 @@ class CibStatementImportTest extends TestCase
 
         $this->assertContainsOnlyInstancesOf(StatementFileReport::class, $reports);
         $this->assertSame([0, 1], array_map(fn (StatementFileReport $report) => $report->index, $reports));
+    }
+
+    public function test_import_checks_thresholds(): void
+    {
+        $this->travelTo('2026-12-30 10:00:00');
+        $account = $this->account();
+        $admin = User::factory()->admin()->create();
+        $this->armCrossedThreshold($admin);
+        $path = $this->file($this->september()
+            ->item('2026-09-10', '2026-09-09', 'Kimeno azonnali utalas; IA26091000001', -1234500, self::SHOP)
+            ->pdf());
+
+        $this->import()->import($account, [$path]);
+
+        Notification::assertSentToTimes($admin, ThresholdReached::class, 1);
     }
 }

@@ -9,6 +9,7 @@ use App\Categorization\Categorizer;
 use App\Enums\ConnectionStatus;
 use App\Models\BankConnection;
 use App\Models\Transaction;
+use App\Reports\ThresholdChecker;
 use App\Statements\IngestLock;
 use Carbon\CarbonImmutable;
 use Illuminate\Console\Attributes\Description;
@@ -69,6 +70,9 @@ class SyncBanksCommand extends Command
 
         $notified = $notifier->notify($afterId);
         $this->info("{$notified} értesítés az új tételekről");
+
+        $thresholds = app(ThresholdChecker::class)->run();
+        $this->info("{$thresholds} értesítés a küszöbökről");
 
         return self::SUCCESS;
     }
