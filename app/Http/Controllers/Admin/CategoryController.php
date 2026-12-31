@@ -9,6 +9,7 @@ use App\Http\Requests\Admin\CategoryRequest;
 use App\Models\Category;
 use App\Support\CategoryTree;
 use App\Support\SortOrder;
+use App\Support\ThresholdMover;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -55,6 +56,10 @@ class CategoryController extends Controller
             }
 
             $category->update($data);
+
+            if ($data['parent_id'] !== null && $category->wasChanged('parent_id')) {
+                ThresholdMover::move($category->id, $data['parent_id']);
+            }
 
             // Children follow the parent's type; only expenses carry a default beneficiary.
             foreach ($category->children as $child) {
@@ -108,6 +113,7 @@ class CategoryController extends Controller
             if ($target !== null) {
                 $count = $category->parts()->update(['category_id' => $target->id]);
                 $category->rules()->update(['category_id' => $target->id]);
+                ThresholdMover::move($category->id, $target->parent_id ?? $target->id);
             }
             $category->delete();
 

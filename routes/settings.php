@@ -2,6 +2,7 @@
 
 use App\Http\Controllers\Settings\NotificationController;
 use App\Http\Controllers\Settings\SecurityController;
+use App\Http\Controllers\Settings\ThresholdController;
 use Illuminate\Support\Facades\Route;
 
 Route::middleware(['auth'])->group(function () {
@@ -18,6 +19,12 @@ Route::middleware(['auth'])->group(function () {
     Route::post('settings/notifications/subscription', [NotificationController::class, 'subscribe'])->name('push-subscriptions.store');
     Route::delete('settings/notifications/subscription', [NotificationController::class, 'unsubscribe'])->name('push-subscriptions.destroy');
     Route::post('settings/notifications/test', [NotificationController::class, 'test'])->name('push-test');
+
+    Route::get('settings/thresholds', [ThresholdController::class, 'edit'])->name('thresholds.edit');
+    Route::post('settings/thresholds', [ThresholdController::class, 'store'])->name('thresholds.store');
+    Route::patch('settings/thresholds/warning', [ThresholdController::class, 'warning'])->name('thresholds.warning');
+    Route::put('settings/thresholds/{threshold}', [ThresholdController::class, 'update'])->name('thresholds.update');
+    Route::delete('settings/thresholds/{threshold}', [ThresholdController::class, 'destroy'])->name('thresholds.destroy');
 
     Route::inertia('settings/appearance', 'settings/appearance')->name('appearance.edit');
 });

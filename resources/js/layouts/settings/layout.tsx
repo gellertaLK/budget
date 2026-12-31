@@ -8,6 +8,7 @@ import { cn, toUrl } from '@/lib/utils';
 import { edit as editAppearance } from '@/routes/appearance';
 import { edit as editNotifications } from '@/routes/notifications';
 import { edit as editSecurity } from '@/routes/security';
+import { edit as editThresholds } from '@/routes/thresholds';
 import type { NavItem } from '@/types';
 
 const sidebarNavItems: NavItem[] = [
@@ -19,6 +20,11 @@ const sidebarNavItems: NavItem[] = [
     {
         title: 'Értesítések',
         href: editNotifications(),
+        icon: null,
+    },
+    {
+        title: 'Küszöbeim',
+        href: editThresholds(),
         icon: null,
     },
     {

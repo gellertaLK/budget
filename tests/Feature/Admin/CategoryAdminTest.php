@@ -5,14 +5,17 @@ namespace Tests\Feature\Admin;
 use App\Enums\CategorizedBy;
 use App\Enums\CategoryType;
 use App\Enums\DefaultBeneficiary;
+use App\Enums\ThresholdScope;
 use App\Models\Account;
 use App\Models\CategorizationRule;
 use App\Models\Category;
+use App\Models\SpendingThreshold;
 use App\Models\Transaction;
 use App\Models\TransactionPart;
 use App\Models\User;
 use App\Support\CategoryTree;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\DB;
 use Inertia\Testing\AssertableInertia as Assert;
 use Tests\TestCase;
 
@@ -388,5 +391,71 @@ class CategoryAdminTest extends TestCase
             ['id' => $second->id, 'name' => 'Második', 'type' => 'expense', 'default_beneficiary' => 'shared', 'children' => []],
             ['id' => $income->id, 'name' => 'Bevétel', 'type' => 'income', 'default_beneficiary' => null, 'children' => []],
         ], CategoryTree::options());
+    }
+
+    private function limit(User $user, Category $category, ThresholdScope $scope = ThresholdScope::Household): SpendingThreshold
+    {
+        return SpendingThreshold::factory()->create([
+            'user_id' => $user->id, 'category_id' => $category->id, 'scope' => $scope, 'amount_huf_minor' => 10000000,
+        ]);
+    }
+
+    public function test_deleting_a_category_moves_its_thresholds_to_the_replacements_main_category(): void
+    {
+        $doomed = $this->expense('Törlendő', sort: 10);
+        $target = $this->expense('Megtartott', sort: 20);
+        $child = $this->expense('Alkategória', $target, 21);
+        $user = User::factory()->create();
+        $threshold = $this->limit($user, $doomed);
+
+        $this->actingAs($this->admin())->delete(route('admin.categories.destroy', $doomed), ['move_to' => $child->id])
+            ->assertRedirect(route('admin.categories.index'));
+
+        $this->assertSame($target->id, $threshold->fresh()->category_id);
+    }
+
+    public function test_a_colliding_moved_threshold_is_dropped_with_its_notifications(): void
+    {
+        $doomed = $this->expense('Törlendő', sort: 10);
+        $target = $this->expense('Megtartott', sort: 20);
+        $user = User::factory()->create();
+        $moved = $this->limit($user, $doomed);
+        $existing = $this->limit($user, $target);
+        $otherScope = $this->limit($user, $doomed, ThresholdScope::Mine);
+        foreach ([$moved, $existing] as $threshold) {
+            DB::table('threshold_notifications')->insert([
+                'spending_threshold_id' => $threshold->id, 'month' => '2027-01', 'kind' => 'warning', 'created_at' => now(),
+            ]);
+        }
+
+        $this->actingAs($this->admin())->delete(route('admin.categories.destroy', $doomed), ['move_to' => $target->id])
+            ->assertRedirect();
+
+        $this->assertModelMissing($moved);
+        $this->assertDatabaseMissing('threshold_notifications', ['spending_threshold_id' => $moved->id]);
+        $this->assertDatabaseHas('threshold_notifications', ['spending_threshold_id' => $existing->id]);
+        $this->assertSame($target->id, $existing->fresh()->category_id);
+        $this->assertSame($target->id, $otherScope->fresh()->category_id);
+    }
+
+    public function test_reparenting_a_childless_main_category_moves_its_thresholds_to_the_new_parent(): void
+    {
+        $parent = $this->expense('Új szülő', sort: 10);
+        $main = $this->expense('Áthelyezett', sort: 20);
+        $user = User::factory()->create();
+        $other = User::factory()->create();
+        $moved = $this->limit($user, $main);
+        $colliding = $this->limit($user, $main, ThresholdScope::Mine);
+        $existing = $this->limit($user, $parent, ThresholdScope::Mine);
+        $othersMoved = $this->limit($other, $main);
+
+        $this->actingAs($this->admin())->put(route('admin.categories.update', $main), [
+            'name' => 'Áthelyezett', 'parent_id' => $parent->id, 'default_beneficiary' => 'shared',
+        ])->assertRedirect();
+
+        $this->assertSame($parent->id, $moved->fresh()->category_id);
+        $this->assertSame($parent->id, $othersMoved->fresh()->category_id);
+        $this->assertModelMissing($colliding);
+        $this->assertModelExists($existing);
     }
 }
