@@ -1,5 +1,13 @@
 import { Link, usePage } from '@inertiajs/react';
-import { Inbox, Landmark, ListOrdered, Route, Tags, Users } from 'lucide-react';
+import {
+    Inbox,
+    Landmark,
+    LayoutDashboard,
+    ListOrdered,
+    Route,
+    Tags,
+    Users,
+} from 'lucide-react';
 import AppLogo from '@/components/app-logo';
 import { NavMain } from '@/components/nav-main';
 import { NavUser } from '@/components/nav-user';
@@ -14,6 +22,7 @@ import {
     useSidebar,
 } from '@/components/ui/sidebar';
 import { useCurrentUrl } from '@/hooks/use-current-url';
+import { overview } from '@/routes';
 import { index as transactionsIndex } from '@/routes/transactions';
 import { index as banksIndex } from '@/routes/banks';
 import { index as categoriesIndex } from '@/routes/admin/categories';
@@ -58,6 +67,12 @@ export function AppSidebar() {
         new URLSearchParams(search).get('category') === 'none';
     const mainNavItems: NavItem[] = [
         {
+            title: 'Áttekintés',
+            href: overview(),
+            icon: LayoutDashboard,
+            isActive: currentUrl === overview().url,
+        },
+        {
             title: 'Tételek',
             href: transactionsIndex(),
             icon: ListOrdered,
@@ -82,7 +97,7 @@ export function AppSidebar() {
                     <SidebarMenuItem>
                         <SidebarMenuButton size="lg" asChild>
                             <Link
-                                href={transactionsIndex()}
+                                href={overview()}
                                 prefetch
                                 onClick={() => isMobile && setOpenMobile(false)}
                             >

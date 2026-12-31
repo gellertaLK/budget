@@ -2,12 +2,13 @@
 
 use App\Http\Controllers\AccountController;
 use App\Http\Controllers\BankConnectionController;
+use App\Http\Controllers\OverviewController;
 use App\Http\Controllers\TransactionController;
 use App\Http\Controllers\TransactionPartsController;
 use Illuminate\Support\Facades\Route;
 
 Route::middleware('auth')->group(function () {
-    Route::redirect('/', '/transactions');
+    Route::get('/', OverviewController::class)->name('overview');
 
     Route::get('transactions', [TransactionController::class, 'index'])->name('transactions.index');
     Route::patch('transactions/{transaction}/hidden', [TransactionController::class, 'hide'])->whereUuid('transaction')->name('transactions.hide');

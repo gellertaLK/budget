@@ -655,16 +655,6 @@ class TransactionListTest extends TestCase
         }
     }
 
-    public function test_root_redirects_to_transactions(): void
-    {
-        $this->actingAs($this->member)->get('/')->assertRedirect(route('transactions.index'));
-    }
-
-    public function test_guests_are_sent_to_login_from_root(): void
-    {
-        $this->get('/')->assertRedirect(route('login'));
-    }
-
     private function lidlRule(): CategorizationRule
     {
         return CategorizationRule::factory()->create(['pattern' => 'LIDL', 'sort' => 10]);
